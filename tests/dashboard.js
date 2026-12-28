@@ -41,6 +41,9 @@ window.addEventListener('load', () => {
   }
   const rows = byId('rows');
   const mobile = innerWidth <= 1000;
+  const logo = document.querySelector('h1 img');
+  check(logo.naturalWidth && document.querySelector('link[rel="icon"]')?.href === logo.src,
+        'Tab icon matches the dashboard logo');
   check(byId('status').textContent === 'Live', 'Monitor should stay live');
   check(byId('map-error').hidden !== mobile, 'Map fallback');
   check(byId('total').textContent === '3' && rows.children.length === 2, 'Socket count before grouping');

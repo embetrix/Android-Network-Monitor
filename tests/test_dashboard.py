@@ -20,6 +20,7 @@ class DashboardTests(unittest.TestCase):
         # Load the actual dashboard locally, substituting only its two HTTP responses.
         html = (WEB / 'index.html').read_text(encoding='utf-8')
         html = html.replace('href="/style.css"', f'href="{WEB.as_uri()}/style.css"')
+        html = html.replace('"/icon.svg"', f'"{WEB.as_uri()}/icon.svg"')
         html = html.replace('<script defer src="/monitor.js">',
                             f'<script src="{TESTS.as_uri()}/dashboard.js"></script>'
                             f'<script defer src="{WEB.as_uri()}/monitor.js">')
