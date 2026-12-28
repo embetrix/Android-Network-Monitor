@@ -134,6 +134,21 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(destinations.classify('8.8.8.8'), ('US', True))
 
     @patch('destinations.socket.gethostbyaddr')
+    def test_network_filter_and_console_without_dns(self, resolve):
+        phone = Mock(model='Test')
+        sockets = {('42', 'TCP', ip, 443, 'local', '1'): 'Established'
+                   for ip in ('52.95.110.1', '1.1.1.1', '192.168.1.1')}
+        phone.poll.return_value = ({'42': ('org.test',)}, sockets)
+        for query in ('aws', 'As16509', '16509', 'amazon.com'):
+            data = monitor.Monitor(phone, query, dns=False).snapshot()
+            self.assertEqual([r['ip'] for r in data['rows']], ['52.95.110.1'])
+            for width in (79, 300):
+                text = '\n'.join(monitor.text_lines(data, False, width))
+                self.assertIn('AWS (Amazon.com, Inc.)', text)
+                self.assertIn('AS16509', text)
+        resolve.assert_not_called()
+
+    @patch('destinations.socket.gethostbyaddr')
     def test_dns_default_opt_out_and_cache(self, resolve):
         phone = Mock(model='Test')
         sockets = {('42', 'TCP', ip, 443, 'local', '1'): 'Established'

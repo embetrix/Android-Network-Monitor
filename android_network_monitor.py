@@ -21,7 +21,7 @@ import textwrap
 from adbutils import AdbClient, AdbError
 
 from app_catalogs import DashboardIcons, load_names, update_apps, update_icons
-from destinations import COUNTRY_NAMES, Resolver, classify, country_label
+from destinations import COUNTRY_NAMES, Resolver, classify, country_label, network_info
 
 STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
           5:'FIN wait 2', 6:'Time wait', 7:'Closed', 8:'Close wait',
@@ -37,7 +37,7 @@ ADB_TIMEOUT = 6
 DEFAULT_WEB_PORT = 8765
 DEFAULT_INTERVAL = 0.25
 SEARCH_FIELDS = ('app', 'package', 'detail', 'uid', 'protocol', 'ip', 'port',
-                 'local_port', 'hostname', 'country', 'country_code', 'state')
+                 'local_port', 'hostname', 'network', 'organization', 'asn', 'country', 'country_code', 'state')
 
 def package_index(output):
     packages = collections.defaultdict(set)
@@ -196,7 +196,9 @@ class Monitor:
             local_hex = local.partition(':')[2]
             name, package, detail = describe(obs.packages, self.names)
             code, _ = classify(ip)
+            asn, organization, network = network_info(ip)
             row = dict(app=name, package=package, uid=uid, protocol=proto, ip=ip,
+                       asn=asn, organization=organization, network=network,
                        country=country_label(code), country_code=code if len(code) == 2 else '',
                        hostname=hosts.get(ip, 'DNS off'),
                        port=str(port), local_port=str(int(local_hex, 16)) if local_hex else '—',
@@ -219,12 +221,17 @@ def text_lines(data, recent, width):
         state = r['state'] if r['active'] else f"Last seen {r['seen']}"
         code = r['country_code']
         country = COUNTRY_NAMES.get(code, 'Unknown') if code else r['country']
-        rows.append(dict(r, duration=duration, state=state, country=country))
+        network = r['organization'] or r['network']
+        if r['network'] not in network:
+            network = f"{r['network']} ({network})"
+        rows.append(dict(r, duration=duration, state=state, country=country,
+                         network=network or '—', asn=r['asn'] or '—'))
     if not rows:
         return ['No matching connections.']
     columns = [('app', 'APP'), ('package', 'PACKAGE'), ('uid', 'UID'), ('protocol', 'NET'),
                ('local_port', 'LOCAL PORT'), ('ip', 'REMOTE IP'), ('port', 'PORT'),
-               ('hostname', 'HOSTNAME (PTR)'), ('country', 'COUNTRY'), ('state', 'STATE'),
+               ('hostname', 'HOSTNAME (PTR)'), ('network', 'NETWORK'), ('asn', 'ASN'),
+               ('country', 'COUNTRY'), ('state', 'STATE'),
                ('first_seen', 'FIRST SEEN'), ('duration', 'DURATION')]
     widths = {k: max(len(title), *(len(r[k]) for r in rows)) for k, title in columns}
     lines = []
@@ -235,10 +242,13 @@ def text_lines(data, recent, width):
         lines.extend(line(row) for row in rows)
     else:
         for r in rows:
-            for template in ('{app}  {package}  UID {uid}',
-                             '  {protocol}  local {local_port}  →  {ip}  port {port}',
-                             '  {state}  |  First seen {first_seen}  |  Duration {duration}',
-                             '  {country}  |  {hostname}'):
+            templates = ['{app}  {package}  UID {uid}',
+                         '  {protocol}  local {local_port}  →  {ip}  port {port}',
+                         '  {state}  |  First seen {first_seen}  |  Duration {duration}',
+                         '  {country}  |  {hostname}']
+            if r['network'] != '—':
+                templates.append('  {network}  |  {asn}' if r['asn'] != '—' else '  Network: {network}')
+            for template in templates:
                 lines.extend(textwrap.wrap(template.format(**r), max(8, width), subsequent_indent='    '))
     shared = {r['uid']: r['detail'] for r in rows if r['app'] == 'Shared UID'}
     for uid, detail in shared.items():
@@ -402,7 +412,7 @@ def main():
                         help=f'local dashboard port (default: {DEFAULT_WEB_PORT})')
     parser.add_argument('--interval', type=float, metavar='SECONDS', default=DEFAULT_INTERVAL,
                         help=f'target time between live samples (default: {DEFAULT_INTERVAL} seconds)')
-    parser.add_argument('--filter', default='', metavar='TEXT', help='match app, package, UID or socket fields')
+    parser.add_argument('--filter', default='', metavar='TEXT', help='match app, package, UID, network, ASN or socket fields')
     parser.add_argument('--recent', action='store_true', help='include recently observed sockets for 60 seconds')
     parser.add_argument('--dns', action=argparse.BooleanOptionalAction, default=True,
                         help='resolve public destination IPs via system DNS (default: on)')
