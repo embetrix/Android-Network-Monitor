@@ -16,7 +16,7 @@ import sys
 import threading
 import textwrap
 
-from app_catalogs import load_names, update_apps, update_icons
+from app_catalogs import load_names, local_icons, update_apps, update_icons
 from destinations import Resolver, classify, country_label
 
 STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
@@ -232,6 +232,8 @@ def serve(monitor, port, recent):
                            ('monitor.js', 'text/javascript'), ('world.json', 'application/json')]:
         path = Path(__file__).parent / 'web' / filename
         assets['/' if filename == 'index.html' else '/'+filename] = (mime, path.read_bytes())
+    for package, png in local_icons():
+        assets[f'/icons/{package}.png'] = ('image/png', png)
     lock = threading.Lock()
     cached = None
     expires = 0
@@ -255,6 +257,10 @@ def serve(monitor, port, recent):
                         try:
                             data = monitor.snapshot()
                             data['recent'] = recent
+                            for row in data['rows']:
+                                url = f"/icons/{row['package']}.png"
+                                if url in assets:
+                                    row['icon'] = url
                         except READ_ERRORS:
                             monitor.history.clear()
                             data = {'error': 'USB unavailable. Check the cable and ADB authorization.'}
@@ -266,7 +272,7 @@ def serve(monitor, port, recent):
                 self.send_error(404)
                 return
             self.send_response(200)
-            self.send_header('Content-Type', mime + '; charset=utf-8')
+            self.send_header('Content-Type', mime if mime == 'image/png' else mime + '; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Security-Policy',

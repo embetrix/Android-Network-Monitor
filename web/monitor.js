@@ -212,6 +212,14 @@ function makeRow(r) {
   const app = element('div', '', 'app');
   tr.insertCell().append(app);
   const identity = element('div', '', 'identity');
+  if (r.icon) {
+    const icon = new Image();
+    icon.alt = '';
+    icon.className = 'app-icon';
+    icon.onerror = () => icon.remove();
+    icon.src = r.icon;
+    app.append(icon);
+  }
   app.append(identity);
   if (r.app === 'Shared UID') {
     const details = document.createElement('details');
@@ -244,7 +252,7 @@ function render() {
     if (!r.active && !byId('recent').checked) return false;
     if (protocol && protocol !== r.protocol) return false;
     if (family && (family === 'IPv6') !== r.ip.includes(':')) return false;
-    return !query || Object.values(r).join(' ').toLowerCase().includes(query);
+    return !query || Object.keys(r).some(key => key !== 'icon' && String(r[key]).toLowerCase().includes(query));
   });
   if (sortKey) rows.sort((a,b) => direction * collator.compare(a[sortKey], b[sortKey]));
   const body = byId('rows');
