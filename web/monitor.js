@@ -6,6 +6,8 @@ const byId = id => document.getElementById(id);
 const elements = new Map();
 const places = new Map();
 const collator = new Intl.Collator(undefined, {numeric: true});
+const searchFields = ['app', 'package', 'detail', 'uid', 'protocol', 'ip', 'port',
+                      'local_port', 'hostname', 'country', 'country_code', 'state'];
 let data, paused = false, timer, request, copied;
 let atlas, markers = [], hover = '', selected = '', sortKey, direction = 1;
 
@@ -162,8 +164,6 @@ function selectCountry(country) {
   selected = country === selected ? '' : country;
   byId('location-filter').hidden = !selected;
   byId('clear-place').textContent = selected;
-  for (const [key, {button}] of places) button.setAttribute('aria-pressed', key === selected);
-  drawMap();
   render();
 }
 
@@ -180,12 +180,11 @@ function placeButton(country) {
   return button;
 }
 
-function overview() {
-  if (!data) return;
-  const active = data.rows.filter(r => r.active);
-  const tcp = active.filter(r => r.protocol === 'TCP').length;
-  const ipv4 = active.filter(r => !r.ip.includes(':')).length;
-  const count = active.length;
+function overview(rows) {
+  const tcp = rows.filter(r => r.protocol === 'TCP').length;
+  const ipv4 = rows.filter(r => !r.ip.includes(':')).length;
+  const count = rows.length;
+  byId('scope').textContent = byId('recent').checked ? 'Sockets in 60s' : 'Active sockets';
   byId('total').textContent = count;
   byId('total').classList.toggle('large-count', count >= 100);
   byId('tcp').textContent = tcp;
@@ -195,7 +194,7 @@ function overview() {
   meter(byId('meter'), tcp, count, 42, count ? '#72d6bf' : '#3d4542');
 
   const groups = new Map();
-  for (const row of active) {
+  for (const row of rows) {
     const key = row.country;
     if (!groups.has(key)) groups.set(key, {count:0, code:row.country_code});
     groups.get(key).count++;
@@ -209,7 +208,7 @@ function overview() {
     }
   }
   if (!groups.has(hover)) hover = '';
-  if (!count) list.textContent = 'No active destinations';
+  if (!count) list.textContent = 'No matching destinations';
   else if (!list.children.length) list.textContent = '';
   const ranked = [...groups].sort((a,b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
   ranked.forEach(([country, group], i) => {
@@ -224,7 +223,9 @@ function overview() {
   updateTip();
   drawMap();
 }
-new ResizeObserver(overview).observe(document.querySelector('.instrument'));
+new ResizeObserver(() => {
+  if (data) overview(filteredRows());
+}).observe(document.querySelector('.instrument'));
 
 function makeRow(r) {
   const tr = document.createElement('tr');
@@ -261,18 +262,24 @@ function makeRow(r) {
   return tr;
 }
 
-function render() {
-  if (!data) return;
+function filteredRows() {
   const query = byId('query').value.trim().toLowerCase();
   const protocol = byId('protocol').value;
   const family = byId('family').value;
-  const rows = data.rows.filter(r => {
+  const recent = byId('recent').checked;
+  return data.rows.filter(r => {
     if (selected && r.country !== selected) return false;
-    if (!r.active && !byId('recent').checked) return false;
+    if (!r.active && !recent) return false;
     if (protocol && protocol !== r.protocol) return false;
     if (family && (family === 'IPv6') !== r.ip.includes(':')) return false;
-    return !query || Object.keys(r).some(key => key !== 'icon' && String(r[key]).toLowerCase().includes(query));
+    return !query || searchFields.some(key => r[key]?.toLowerCase().includes(query));
   });
+}
+
+function render() {
+  if (!data) return;
+  const rows = filteredRows();
+  overview(rows);
   if (sortKey) rows.sort((a,b) => direction * collator.compare(a[sortKey], b[sortKey]));
   const body = byId('rows');
   const keep = new Set();
@@ -336,7 +343,6 @@ async function poll() {
     byId('pause').disabled = false;
     byId('error').hidden = true;
     statusLabel('Live');
-    overview();
     render();
   } catch (e) {
     if (controller.signal.aborted) return;
@@ -345,7 +351,6 @@ async function poll() {
     byId('error').textContent = e.message + ' Retrying…';
     if (data) {
       data.rows = [];
-      overview();
       render();
     }
   } finally {

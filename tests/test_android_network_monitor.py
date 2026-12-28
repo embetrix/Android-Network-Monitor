@@ -135,6 +135,18 @@ class MonitorTests(unittest.TestCase):
             for value in ('49152', '49153', '23:59:58', 'Last seen 00:00:02', '0:00:04'):
                 self.assertIn(value, output)
 
+    def test_search_only_matches_connection_fields(self):
+        phone = Mock(model='Test')
+        key = ('42', 'TCP', '192.0.2.1', 443, '0100000A:C001', '1')
+        phone.poll.return_value = ({'42': ('org.test',)}, {key: 'Established'})
+        for query in ('TRUE', 'org.test', '49153', 'tcp', '443'):
+            with self.subTest(query=query):
+                view = monitor.Monitor(phone, query, dns=False)
+                self.assertEqual(bool(view.snapshot()['rows']), query != 'TRUE')
+        phone.poll.return_value = ({}, {})
+        view.query = 'false'
+        self.assertEqual(view.snapshot()['rows'], [])
+
     def test_search_shared_label_and_expiration(self):
         phone = Mock(model='Test')
         key = ('42', 'TCP', '192.0.2.1', 443, 'local', '1')

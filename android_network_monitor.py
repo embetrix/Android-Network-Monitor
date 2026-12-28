@@ -29,6 +29,8 @@ COMMAND = ' && '.join(f'echo {name} && cat /proc/net/{name}' for name in TABLES)
 WINDOW = 60
 ADB_TIMEOUT = 6
 DEFAULT_WEB_PORT = 8765
+SEARCH_FIELDS = ('app', 'package', 'detail', 'uid', 'protocol', 'ip', 'port',
+                 'local_port', 'hostname', 'country', 'country_code', 'state')
 
 def package_index(output):
     packages = collections.defaultdict(set)
@@ -126,7 +128,7 @@ class Monitor:
     def __init__(self, phone, query='', dns=True):
         self.phone = phone
         self.names = load_names()
-        self.query = query.casefold()
+        self.query = query.strip().casefold()
         self.history = {}
         self.resolver = Resolver() if dns else None
 
@@ -160,7 +162,7 @@ class Monitor:
                        state=sockets.get(key, 'Last seen'), seen=obs.seen,
                        first_seen=obs.first_seen, duration=int(obs.last - obs.start),
                        detail=detail, active=key in sockets)
-            if self.query in ' '.join(map(str, row.values())).casefold():
+            if not self.query or any(self.query in row[field].casefold() for field in SEARCH_FIELDS):
                 rows.append(row)
         rows.sort(key=lambda r: (not r['active'], r['app'], r['package'], r['ip'], r['port']))
         return dict(model=self.phone.model, time=stamp, rows=rows, dns=self.resolver is not None)
