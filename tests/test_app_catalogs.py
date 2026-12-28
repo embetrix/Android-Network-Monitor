@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 import base64
+from concurrent.futures import Future
 import contextlib
 import io
 import json
@@ -13,6 +14,9 @@ import zipfile
 
 import android_network_monitor as monitor
 import app_catalogs as catalogs
+
+
+PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
 
 
 class CatalogTests(unittest.TestCase):
@@ -36,9 +40,60 @@ class CatalogTests(unittest.TestCase):
             update.assert_called_once_with()
             phone.assert_not_called()
 
+    def test_on_demand_icon_is_deduplicated_and_reused_offline(self):
+        data = self.root / 'data'
+        data.mkdir()
+        url = 'https://play-lh.googleusercontent.com/icon'
+        (data / 'icon_sources.json').write_text(json.dumps({'org.app': url, 'org.other': url + '2'}))
+        pending = Future()
+        with contextlib.closing(catalogs.DashboardIcons()) as icons, \
+                patch.object(icons.pool, 'submit', return_value=pending) as submit:
+            self.assertIsNone(icons.get('unknown'))
+            submit.assert_not_called()
+            self.assertIsNone(icons.get('org.app'))
+            self.assertIsNone(icons.get('org.app'))
+            submit.assert_called_once_with(catalogs.fetch_icon, 'org.app', url)
+            with patch.object(catalogs, 'download', return_value=PNG):
+                pending.set_result(catalogs.fetch_icon('org.app', url))
+            self.assertEqual(icons.get('org.app'), PNG)
+        for enabled in (True, False):
+            with contextlib.closing(catalogs.DashboardIcons(enabled)) as icons, \
+                    patch.object(icons.pool, 'submit') as submit:
+                self.assertEqual(icons.get('org.app'), PNG)
+                if not enabled:
+                    self.assertIsNone(icons.get('org.other'))
+                submit.assert_not_called()
+
+    def test_failed_icon_does_not_retry_every_snapshot(self):
+        pending = Future()
+        pending.set_result(None)
+        with patch.object(catalogs, 'icon_sources', return_value={'org.app': 'url'}), \
+                contextlib.closing(catalogs.DashboardIcons()) as icons, \
+                patch.object(icons.pool, 'submit', return_value=pending) as submit, \
+                patch.object(catalogs.time, 'monotonic', return_value=10) as clock:
+            for _ in range(5):
+                self.assertIsNone(icons.get('org.app'))
+            submit.assert_called_once()
+            clock.return_value += 301
+            self.assertIsNone(icons.get('org.app'))
+            self.assertEqual(submit.call_count, 2)
+
+    @patch.object(catalogs, 'download', return_value=PNG)
+    def test_shipped_icons_have_labels_and_supported_sources(self, download):
+        shipped = Path(__file__).resolve().parents[1] / 'data'
+        data = self.root / 'data'
+        data.mkdir()
+        for name in ('icon_sources.json', 'app_names.json'):
+            (data / name).write_bytes((shipped / name).read_bytes())
+        sources = json.loads((data / 'icon_sources.json').read_text(encoding='utf-8'))
+        self.assertFalse(sources.keys() - catalogs.load_names().keys())
+        with contextlib.redirect_stdout(self.log):
+            self.assertEqual(catalogs.update_icons(), 0)
+        self.assertCountEqual([call.args[0] for call in download.call_args_list], sources.values())
+        self.assertEqual(dict(catalogs.local_icons()).keys(), sources.keys())
+
     @patch.object(catalogs, 'download')
     def test_icon_cache_and_fallback(self, download):
-        png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
         data = self.root / 'data'
         data.mkdir()
         sources = {'org.app': 'https://play-lh.googleusercontent.com/icon',
@@ -46,7 +101,7 @@ class CatalogTests(unittest.TestCase):
                    'org.blocked': 'https://example.org/invalid'}
         (data / 'icon_sources.json').write_text(json.dumps(sources))
         self.assertEqual(dict(catalogs.local_icons()), {})
-        download.side_effect = [png, b'invalid format']
+        download.side_effect = [PNG, b'invalid format']
         with contextlib.redirect_stdout(self.log), contextlib.redirect_stderr(self.log), \
                 patch('sys.argv', ['monitor', '--update-icons']), patch.object(monitor, 'Phone') as phone:
             self.assertEqual(monitor.main(), 0)
@@ -54,7 +109,7 @@ class CatalogTests(unittest.TestCase):
             phone.assert_not_called()
         (data / 'icons' / 'broken.png').write_bytes(b'bad data')
         self.assertEqual(download.call_count, 2)
-        self.assertEqual(dict(catalogs.local_icons()), {'org.app': png})
+        self.assertEqual(dict(catalogs.local_icons()), {'org.app': PNG})
 
     @patch.object(catalogs, 'download')
     def test_parsing_and_priority(self, download):

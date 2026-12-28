@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
-"""Public app labels and icons. Only explicit updates use the network."""
+"""Public app labels and cached dashboard icons."""
 import concurrent.futures
 import http.client
 import io
@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 import zipfile
@@ -43,11 +44,11 @@ def clean_names(records):
     return {k: v for k, v in names.items() if k not in ambiguous}
 
 
-def download(url, limit=64 * 1024 * 1024):
+def download(url, limit=64 * 1024 * 1024, timeout=30):
     request = urllib.request.Request(url, headers={
-        'User-Agent': 'AndroidNetworkMonitor/1.0 (manual catalog update; Python urllib)'
+        'User-Agent': 'AndroidNetworkMonitor/1.0 (Python urllib)'
     })
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         payload = response.read(limit + 1)
     if len(payload) > limit:
         raise ValueError('download exceeds size limit')
@@ -88,32 +89,73 @@ def local_icons():
             yield path.stem, payload
 
 
+def icon_sources():
+    path = ROOT / 'data' / 'icon_sources.json'
+    try:
+        sources = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(sources, dict):
+            raise ValueError('expected a JSON object')
+        return sources
+    except (OSError, ValueError) as exc:
+        print(f'Skipping {path.name}: {exc}', file=sys.stderr)
+        return {}
+
+
+def fetch_icon(package, url):
+    try:
+        if not ICON_PACKAGE.fullmatch(package):
+            raise ValueError('invalid package ID')
+        source = urllib.parse.urlsplit(url) if isinstance(url, str) else None
+        if not source or source.scheme != 'https' or source.netloc not in (
+                'play-lh.googleusercontent.com', 'www.gstatic.com'):
+            raise ValueError('unsupported icon source')
+        image = download(url, limit=ICON_LIMIT, timeout=5)
+        if not valid_icon(image):
+            raise ValueError('expected a small PNG')
+        folder = ROOT / 'data' / 'icons'
+        folder.mkdir(exist_ok=True)
+        replace_cache(folder / (package + '.png'), image)
+        return image
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        print(f'Could not update {package}: {exc}', file=sys.stderr)
+        return None
+
+
+class DashboardIcons:
+    """Only the snapshot reader touches the maps. Workers handle network and disk I/O."""
+
+    def __init__(self, auto_download=True):
+        self.images = dict(local_icons())
+        self.sources = icon_sources() if auto_download else {}
+        self.pending = {}
+        self.retry_after = {}
+        self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+
+    def get(self, package):
+        if package in self.images or package not in self.sources:
+            return self.images.get(package)
+        if package in self.pending:
+            if not self.pending[package].done():
+                return None
+            image = self.pending.pop(package).result()
+            if image:
+                self.images[package] = image
+                return image
+            self.retry_after[package] = time.monotonic() + 300
+        if time.monotonic() >= self.retry_after.get(package, 0):
+            self.pending[package] = self.pool.submit(fetch_icon, package, self.sources[package])
+        return None
+
+    def close(self):
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+
 def update_icons():
     """Fetch the same public set on every machine, independent of installed apps."""
-    data = ROOT / 'data'
-    sources = json.loads((data / 'icon_sources.json').read_text(encoding='utf-8'))
-    folder = data / 'icons'
-    folder.mkdir(exist_ok=True)
-
-    def fetch(item):
-        package, url = item
-        try:
-            if not ICON_PACKAGE.fullmatch(package):
-                raise ValueError('invalid package ID')
-            source = urllib.parse.urlsplit(url)
-            if source.scheme != 'https' or source.netloc not in ('play-lh.googleusercontent.com', 'www.gstatic.com'):
-                raise ValueError('unsupported icon source')
-            image = download(url, limit=ICON_LIMIT)
-            if not valid_icon(image):
-                raise ValueError('expected a small PNG')
-            replace_cache(folder / (package + '.png'), image)
-            return True
-        except (OSError, ValueError, http.client.HTTPException) as exc:
-            print(f'Could not update {package}: {exc}', file=sys.stderr)
-            return False
+    sources = icon_sources()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        saved = sum(pool.map(fetch, sources.items()))
+        saved = sum(bool(image) for image in pool.map(fetch_icon, sources, sources.values()))
     print(f'Cached {saved} of {len(sources)} app icons. Restart the dashboard to load them.')
     return 0 if saved else 1
 
