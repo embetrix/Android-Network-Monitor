@@ -107,6 +107,34 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(monitor.describe(apps['1'], {})[1], 'x')
         self.assertEqual(monitor.describe((), {})[0], 'Unmapped UID')
 
+    def test_local_ports_and_times_follow_individual_sockets(self):
+        phone = Mock(model='Test')
+        first = ('42', 'TCP', '192.0.2.1', 443, '0100000A:C000', '1')
+        second = ('42', 'TCP', '192.0.2.1', 443, '0100000A:C001', '2')
+        apps = {'42': ('org.test',)}
+        phone.poll.side_effect = [(apps, {first: 'SYN sent'}),
+                                  (apps, {first: 'Established', second: 'Established'}),
+                                  (apps, {second: 'Established'}), (apps, {})]
+        view = monitor.Monitor(phone, dns=False)
+        stamps = ['23:59:58', '00:00:02', '00:00:05', '00:01:03']
+        with patch.object(monitor.time, 'monotonic', side_effect=[0, 4, 7, 65]), \
+                patch.object(monitor.time, 'strftime', side_effect=stamps):
+            self.assertEqual(view.snapshot()['rows'][0]['duration'], 0)
+            both = view.snapshot()
+            one = view.snapshot()
+            expired = view.snapshot()
+        self.assertEqual({r['local_port'] for r in both['rows']}, {'49152', '49153'})
+        active, past = one['rows']
+        self.assertEqual((active['local_port'], active['first_seen'], active['duration']),
+                         ('49153', '00:00:02', 3))
+        self.assertEqual((past['first_seen'], past['seen'], past['duration']),
+                         ('23:59:58', '00:00:02', 4))
+        self.assertEqual([r['local_port'] for r in expired['rows']], ['49153'])
+        for width in (79, 250):
+            output = '\n'.join(monitor.text_lines(one, True, width))
+            for value in ('49152', '49153', '23:59:58', 'Last seen 00:00:02', '0:00:04'):
+                self.assertIn(value, output)
+
     def test_search_shared_label_and_expiration(self):
         phone = Mock(model='Test')
         key = ('42', 'TCP', '192.0.2.1', 443, 'local', '1')

@@ -5,6 +5,7 @@
 """Android Network Monitor reads socket tables over USB using ADB."""
 import argparse
 import collections
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
@@ -112,6 +113,15 @@ class Phone:
 READ_ERRORS = (AdbError, EOFError, RuntimeError, OSError, ValueError)
 
 
+@dataclass
+class Observation:
+    start: float
+    first_seen: str
+    last: float
+    seen: str
+    packages: tuple
+
+
 class Monitor:
     def __init__(self, phone, query='', dns=True):
         self.phone = phone
@@ -124,23 +134,31 @@ class Monitor:
         apps, sockets = self.phone.poll()
         now = time.monotonic()
         stamp = time.strftime('%H:%M:%S')
-        for key in sockets:
-            self.history[key] = (now, stamp, apps.get(key[0], ()))
-        for key in list(self.history):
-            if now - self.history[key][0] > WINDOW:
+        for key, obs in list(self.history.items()):
+            if now - obs.last > WINDOW:
                 del self.history[key]
+        for key in sockets:
+            packages = apps.get(key[0], ())
+            if key not in self.history:
+                self.history[key] = Observation(now, stamp, now, stamp, packages)
+            else:
+                obs = self.history[key]
+                obs.last, obs.seen, obs.packages = now, stamp, packages
         hosts = {}
         if self.resolver:
             hosts = self.resolver.lookup({key[2] for key in self.history}, wait)
         rows = []
-        for key, (_, seen, packages) in self.history.items():
-            uid, proto, ip, port = key[:4]
-            name, package, detail = describe(packages, self.names)
+        for key, obs in self.history.items():
+            uid, proto, ip, port, local, _ = key
+            local_hex = local.partition(':')[2]
+            name, package, detail = describe(obs.packages, self.names)
             code, _ = classify(ip)
             row = dict(app=name, package=package, uid=uid, protocol=proto, ip=ip,
                        country=country_label(code), country_code=code if len(code) == 2 else '',
                        hostname=hosts.get(ip, 'DNS off'),
-                       port=str(port), state=sockets.get(key, 'Last seen'), seen=seen,
+                       port=str(port), local_port=str(int(local_hex, 16)) if local_hex else '—',
+                       state=sockets.get(key, 'Last seen'), seen=obs.seen,
+                       first_seen=obs.first_seen, duration=int(obs.last - obs.start),
                        detail=detail, active=key in sockets)
             if self.query in ' '.join(map(str, row.values())).casefold():
                 rows.append(row)
@@ -149,12 +167,20 @@ class Monitor:
 
 
 def text_lines(data, recent, width):
-    rows = [r for r in data['rows'] if recent or r['active']]
+    rows = []
+    for r in data['rows']:
+        if not recent and not r['active']:
+            continue
+        minutes, seconds = divmod(r['duration'], 60)
+        duration = f'{minutes//60}:{minutes%60:02}:{seconds:02}'
+        state = r['state'] if r['active'] else f"Last seen {r['seen']}"
+        rows.append(dict(r, duration=duration, state=state))
     if not rows:
         return ['No matching connections.']
     columns = [('app', 'APP'), ('package', 'PACKAGE'), ('uid', 'UID'), ('protocol', 'NET'),
-               ('ip', 'REMOTE IP'), ('port', 'PORT'), ('hostname', 'HOSTNAME (PTR)'),
-               ('country', 'COUNTRY'), ('state', 'STATE'), ('seen', 'SEEN')]
+               ('local_port', 'LOCAL PORT'), ('ip', 'REMOTE IP'), ('port', 'PORT'),
+               ('hostname', 'HOSTNAME (PTR)'), ('country', 'COUNTRY'), ('state', 'STATE'),
+               ('first_seen', 'FIRST SEEN'), ('duration', 'DURATION')]
     widths = {k: max(len(title), *(len(r[k]) for r in rows)) for k, title in columns}
     lines = []
     if sum(widths.values()) + 2 * (len(columns)-1) <= width:
@@ -164,10 +190,11 @@ def text_lines(data, recent, width):
         lines.extend(line(row) for row in rows)
     else:
         for r in rows:
-            lines.append('{app}  {package}  UID {uid}'.format(**r))
-            lines.append('  {protocol}  {ip}  port {port}  {state}  {seen}'.format(**r))
-            lines.extend(textwrap.wrap('  {country}  |  {hostname}'.format(**r),
-                                       max(8, width), subsequent_indent='    '))
+            for template in ('{app}  {package}  UID {uid}',
+                             '  {protocol}  local {local_port}  →  {ip}  port {port}',
+                             '  {state}  |  First seen {first_seen}  |  Duration {duration}',
+                             '  {country}  |  {hostname}'):
+                lines.extend(textwrap.wrap(template.format(**r), max(8, width), subsequent_indent='    '))
     shared = {r['uid']: r['detail'] for r in rows if r['app'] == 'Shared UID'}
     for uid, detail in shared.items():
         lines.append(f'Possible packages for UID {uid}')
