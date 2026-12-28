@@ -257,8 +257,8 @@ function makeRow(r) {
   tr.insertCell().append(ip, element('small', '', 'hostname'));
   tr.insertCell().textContent = r.country;
   tr.insertCell().textContent = r.port;
-  tr.insertCell().append(element('span', '', 'state'));
-  tr.insertCell();
+  tr.insertCell().append(element('span', '', 'state'), element('small', '', 'last'));
+  tr.insertCell().append(element('span', '', 'duration'), element('small', '', 'first'));
   return tr;
 }
 
@@ -276,23 +276,64 @@ function filteredRows() {
   });
 }
 
+function duration(seconds) {
+  if (seconds < 60) return seconds + 's';
+  const minutes = Math.floor(seconds/60);
+  if (minutes < 60) return minutes + 'm ' + seconds%60 + 's';
+  return Math.floor(minutes/60) + 'h ' + minutes%60 + 'm';
+}
+
+function groupSockets(rows) {
+  const groups = new Map();
+  for (const r of rows) {
+    // Keep distinct applications, states and historical observations separate.
+    const key = JSON.stringify([r.uid, r.detail, r.protocol, r.ip, r.port, r.state, r.active]);
+    if (!groups.has(key)) groups.set(key, {key, row: r, sockets: []});
+    const group = groups.get(key);
+    group.sockets.push(r);
+    if (r.duration > group.row.duration) group.row = r;
+  }
+  return [...groups.values()];
+}
+
+function updateSockets(tr, r, sockets) {
+  let details = tr.querySelector('.sockets');
+  const multiple = sockets.length > 1;
+  if (multiple) {
+    if (!details) {
+      details = element('details', '', 'sockets');
+      details.append(element('summary', ''), element('small', ''));
+      tr.cells[3].append(details);
+    }
+    details.firstChild.textContent = sockets.length + ' sockets';
+    details.lastChild.textContent = sockets.map(s =>
+      'Local ' + s.local_port + ' · ' + s.first_seen + (s.active ? '' : ' – ' + s.seen) +
+      ' · ' + duration(s.duration)
+    ).join('\n');
+  } else details?.remove();
+  tr.cells[5].title = multiple ? 'Expand sockets to see local ports' : 'Local port ' + r.local_port;
+  tr.querySelector('.duration').textContent = duration(r.duration);
+  tr.querySelector('.first').textContent = r.first_seen;
+  tr.cells[7].title = multiple ? 'Longest observed socket. Expand for individual times.' : 'Observed duration and first seen';
+  tr.querySelector('.last').textContent = r.active ? '' : r.seen;
+}
+
 function render() {
   if (!data) return;
   const rows = filteredRows();
   overview(rows);
-  if (sortKey) rows.sort((a,b) => direction * collator.compare(a[sortKey], b[sortKey]));
+  const groups = groupSockets(rows);
+  if (sortKey) groups.sort((a,b) => direction * collator.compare(a.row[sortKey], b.row[sortKey]));
   const body = byId('rows');
   const keep = new Set();
-  for (const r of rows) {
-    let key = JSON.stringify([r.uid, r.detail, r.protocol, r.ip, r.port]);
-    while (keep.has(key)) key += '+';
+  for (const {key, row: r, sockets} of groups) {
     const tr = elements.get(key) || makeRow(r);
     tr.className = r.active ? '' : 'old';
     tr.querySelector('.hostname').textContent = data.dns && r.hostname !== '—' ? r.hostname : '';
     const state = tr.querySelector('.state');
     state.textContent = r.state;
     state.classList.toggle('open', ['Established','Connected'].includes(r.state));
-    tr.cells[7].textContent = r.seen;
+    updateSockets(tr, r, sockets);
     if (body.children[keep.size] !== tr) body.insertBefore(tr, body.children[keep.size] || null);
     elements.set(key, tr);
     keep.add(key);

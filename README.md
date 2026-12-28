@@ -14,6 +14,8 @@ python3 android_network_monitor.py
 
 Press **Space** to pause, **r** to toggle recent connections or **q** to quit.
 
+The dashboard counts matching sockets. Expand a grouped row to see local ports and individual times. Duration measures the time between the first and last samples of a socket. Grouped rows show the longest duration.
+
 Run the offline tests with `python3 -m unittest discover -s tests`.
 
 | Option | Use |
