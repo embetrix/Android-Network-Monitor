@@ -7,7 +7,7 @@ const elements = new Map();
 const places = new Map();
 const collator = new Intl.Collator(undefined, {numeric: true});
 const searchFields = ['app', 'package', 'detail', 'uid', 'protocol', 'ip', 'port',
-                      'local_port', 'hostname', 'country', 'country_code', 'state'];
+                      'local_port', 'hostname', 'network', 'organization', 'asn', 'country', 'country_code', 'state'];
 let data, paused = false, timer, request, copied;
 let atlas, markers = [], hover = '', selected = '', sortKey, direction = 1;
 
@@ -239,7 +239,14 @@ function makeRow(r) {
     identity.append(details);
   } else {
     identity.textContent = r.app === '—' ? r.package : r.app;
-    if (r.app !== '—') identity.append(element('small', r.package));
+    if (r.app !== '—') {
+      const pkg = element('small', '');
+      for (const part of r.package.split('.')) {
+        if (pkg.hasChildNodes()) pkg.append('.', document.createElement('wbr'));
+        pkg.append(part);
+      }
+      identity.append(pkg);
+    }
   }
   tr.insertCell().textContent = r.uid;
   tr.insertCell().append(element('span', r.protocol, 'proto ' + r.protocol.toLowerCase()));
@@ -247,6 +254,10 @@ function makeRow(r) {
   ip.title = 'Copy IP address';
   ip.onclick = () => copy(r.ip);
   tr.insertCell().append(ip, element('small', '', 'hostname'));
+  const network = tr.insertCell();
+  network.className = 'network';
+  network.append(element('span', r.network || '—'), element('small', r.asn, 'asn'));
+  if (r.organization) network.title = r.organization;
   tr.insertCell().textContent = r.country;
   tr.insertCell().textContent = r.port;
   tr.insertCell().append(element('span', '', 'state'), element('small', '', 'last'));
@@ -303,10 +314,10 @@ function updateSockets(tr, r, sockets) {
       ' · ' + duration(s.duration)
     ).join('\n');
   } else details?.remove();
-  tr.cells[5].title = multiple ? 'Expand sockets to see local ports' : 'Local port ' + r.local_port;
+  tr.cells[6].title = multiple ? 'Expand sockets to see local ports' : 'Local port ' + r.local_port;
   tr.querySelector('.duration').textContent = duration(r.duration);
   tr.querySelector('.first').textContent = r.first_seen;
-  tr.cells[7].title = multiple ? 'Longest observed socket. Expand for individual times.' : 'Observed duration and first seen';
+  tr.cells[8].title = multiple ? 'Longest observed socket. Expand for individual times.' : 'Observed duration and first seen';
   tr.querySelector('.last').textContent = r.active ? '' : r.seen;
 }
 

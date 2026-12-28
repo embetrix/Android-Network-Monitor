@@ -62,7 +62,7 @@
       </div>
       <label class="search">
         <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 4.5 4.5"/></svg>
-        <input id="query" type="search" aria-label="Search apps, IPs, hostnames or countries" placeholder="Search connections" autocomplete="off">
+        <input id="query" type="search" aria-label="Search apps, IPs, hostnames, networks, ASNs or countries" placeholder="Search connections" autocomplete="off">
         <kbd>/</kbd>
       </label>
       <div class="options">
@@ -80,6 +80,7 @@
         <th scope="col" data-sort="uid">UID</th>
         <th scope="col" data-sort="protocol">Protocol</th>
         <th scope="col" data-sort="ip">Remote IP / Hostname</th>
+        <th scope="col" data-sort="network" title="Network operator and autonomous system number for the remote IP">Network<small>ASN</small></th>
         <th scope="col" data-sort="country">Country</th>
         <th scope="col" data-sort="port">Port</th>
         <th scope="col" data-sort="state">State</th>
@@ -92,7 +93,7 @@
 </main>
 <footer>
   <span id="dns"></span>
-  <span>IP geolocation by <a href="https://db-ip.com/" rel="noreferrer" target="_blank">DB-IP</a> · Sampled sockets only</span>
+  <span>IP geolocation and ASN data by <a href="https://db-ip.com/" rel="noreferrer" target="_blank">DB-IP</a> · Sampled sockets only</span>
 </footer>
 <div id="toast" role="status"></div>
 </body>

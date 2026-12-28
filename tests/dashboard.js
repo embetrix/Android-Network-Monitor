@@ -6,6 +6,7 @@ const sample = {
   app: 'Browser', package: 'org.browser', uid: '10001', detail: 'org.browser',
   protocol: 'TCP', ip: '192.0.2.1', port: '443', local_port: '45000',
   country: 'Germany', country_code: 'DE', hostname: 'server.example',
+  network: 'Google', organization: 'Google LLC', asn: 'AS15169',
   state: 'Established', active: true, first_seen: '12:00:00', seen: '12:01:00', duration: 60
 };
 const snapshot = {
@@ -13,9 +14,11 @@ const snapshot = {
   rows: [
     sample,
     {...sample, local_port: '45001', first_seen: '12:00:58', duration: 2},
-    {...sample, app: 'Chat', uid: '10002', ip: '2001:db8::1', port: '53',
+    {...sample, app: 'Chat', uid: '10002', ip: '2001:db8:1234:5678:9abc:def0:1234:5678', port: '53',
+     network: 'AWS', organization: 'Amazon.com, Inc.', asn: 'AS16509',
      protocol: 'UDP', state: 'Connected', country: 'Canada', country_code: 'CA', duration: 8},
-    {...sample, local_port: '45002', active: false, state: 'Last seen', duration: 1}
+    {...sample, local_port: '45002', active: false, state: 'Last seen', duration: 1,
+     network: '', organization: '', asn: ''}
   ]
 };
 let requests = 0;
@@ -65,11 +68,21 @@ window.addEventListener('load', () => {
   byId('order').click();
   check(rows.querySelector('.duration').textContent === '1m 0s' && group.open, 'Reverse sort preserves expansion');
   document.querySelector('th[data-sort=port] button').click();
-  check(byId('sort').value === 'port' && rows.rows[0].cells[5].textContent === '53', 'Desktop sort sync');
+  check(byId('sort').value === 'port' && rows.rows[0].cells[6].textContent === '53', 'Desktop sort sync');
+  document.querySelector('th[data-sort=network] button').click();
+  const network = rows.querySelector('.network');
+  check(network.title === 'Amazon.com, Inc.' && network.querySelector('.asn').textContent === 'AS16509' &&
+        network.offsetWidth > 0 && byId('sort').value === 'network', 'Network and ASN column');
+  check(document.documentElement.scrollWidth <= innerWidth, 'No horizontal overflow');
   byId('places').firstElementChild.click();
   check(byId('total').textContent === '2' && byId('places').children.length === 1 &&
         rows.children.length === 1, 'Country selection filters the entire view');
   byId('clear-place').click();
+  for (const q of ['as16509', '16509', 'amazon.com', 'aws']) {
+    input('query', q);
+    check(byId('total').textContent === '1' && rows.querySelector('.asn').textContent === 'AS16509',
+          'Network filter ' + q);
+  }
   input('query', 'chat');
   check(byId('total').textContent === '1' && byId('tcp').textContent === '0' &&
         byId('ipv6').textContent === '1' && byId('region-count').textContent === '1', 'Filtered overview');
