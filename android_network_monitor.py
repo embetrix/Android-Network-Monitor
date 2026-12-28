@@ -19,7 +19,7 @@ import textwrap
 from adbutils import AdbClient, AdbError
 
 from app_catalogs import load_names, local_icons, update_apps, update_icons
-from destinations import Resolver, classify, country_label
+from destinations import COUNTRY_NAMES, Resolver, classify, country_label
 
 STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
           5:'FIN wait 2', 6:'Time wait', 7:'Closed', 8:'Close wait',
@@ -176,7 +176,9 @@ def text_lines(data, recent, width):
         minutes, seconds = divmod(r['duration'], 60)
         duration = f'{minutes//60}:{minutes%60:02}:{seconds:02}'
         state = r['state'] if r['active'] else f"Last seen {r['seen']}"
-        rows.append(dict(r, duration=duration, state=state))
+        code = r['country_code']
+        country = COUNTRY_NAMES.get(code, 'Unknown') if code else r['country']
+        rows.append(dict(r, duration=duration, state=state, country=country))
     if not rows:
         return ['No matching connections.']
     columns = [('app', 'APP'), ('package', 'PACKAGE'), ('uid', 'UID'), ('protocol', 'NET'),

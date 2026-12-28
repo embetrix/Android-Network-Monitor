@@ -45,8 +45,10 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(data['rows'][0]['country'], '🇨🇳 China')
         for width in (80, 250):
             output = '\n'.join(monitor.text_lines(data, False, width))
-            self.assertIn('🇨🇳 China', output)
-            self.assertNotIn('(CN)', output)
+            self.assertIn('China', output)
+            self.assertNotIn('🇨🇳', output)
+            self.assertNotIn('CN', output)
+        self.assertEqual(data['rows'][0]['country'], '🇨🇳 China')
 
     def test_country_table_and_nonpublic_addresses(self):
         for ip in ('1.0.0.0', '1.0.0.255'):
@@ -74,7 +76,8 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(len(data['rows']), 1)
             text = '\n'.join(monitor.text_lines(data, False, width))
             self.assertIn('server.example', text)
-            self.assertIn('🇦🇺 Australia', text)
+            self.assertIn('Australia', text)
+            self.assertNotIn('🇦🇺', text)
         resolve.assert_called_once_with('1.0.0.1')
 
     @patch('destinations.socket.gethostbyaddr')
