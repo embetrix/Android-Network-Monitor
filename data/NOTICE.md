@@ -26,4 +26,6 @@ Distributed under the [GNU Lesser General Public License, version 2.1](LGPL-2.1.
 
 ## Optional app icons
 
-`--update-icons` downloads a fixed list of artwork from [Google Play](https://play.google.com/store/apps) and Google's image servers. The [source URLs](icon_sources.json) are independent of the connected device. The images belong to their respective owners and stay in the local, Git-ignored `data/icons/` cache.
+`--update-icons` downloads a fixed list of artwork from [Google Play](https://play.google.com/store/apps) and Google's image servers. The [source URLs](icon_sources.json) are independent of the connected device. Downloads stay in the local, Git-ignored `data/icons/` cache. Keep this directory out of releases. Its filenames can reveal apps installed on a device.
+
+The dashboard and its [screenshot](../img/dashboard.png) use app icons to identify apps. Rights in third-party artwork and trademarks remain with their respective owners. The project's MIT license grants no rights to those icons or marks. Check each owner's terms before redistributing artwork.
