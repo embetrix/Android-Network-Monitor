@@ -24,8 +24,12 @@ Distributed under the [GNU Lesser General Public License, version 2.1](LGPL-2.1.
 
 `web/world.json` contains a simplified dot grid and country label positions derived from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:50m countries and 1:10m map units. Markers represent countries at a small scale. They do not indicate server coordinates.
 
-## Optional app icons
+## App icons
 
-`--update-icons` downloads a fixed list of artwork from [Google Play](https://play.google.com/store/apps) and Google's image servers. The [source URLs](icon_sources.json) are independent of the connected device. Downloads stay in the local, Git-ignored `data/icons/` cache. Keep this directory out of releases. Its filenames can reveal apps installed on a device.
+The dashboard checks the local cache first. For a missing icon, it requests the matching [catalog URL](icon_sources.json) from Google's image servers. The catalog uses public [Google Play charts](https://play.google.com/store/apps) and publisher listings. Google can infer which apps triggered downloads from the URLs and request times.
+
+Use `--no-icon-downloads` for cached icons only. To preload the same full catalog on any machine, run `--update-icons` before starting the dashboard. This separate command never queries the phone.
+
+Downloads stay in the local, Git-ignored `data/icons/` cache. Keep this directory out of releases. Its filenames can reveal apps installed on a device.
 
 The dashboard and its [screenshot](../img/dashboard.png) use app icons to identify apps. Rights in third-party artwork and trademarks remain with their respective owners. The project's MIT license grants no rights to those icons or marks. Check each owner's terms before redistributing artwork.

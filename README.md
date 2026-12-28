@@ -35,10 +35,13 @@ Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=g
 | `--interval SECONDS` | Set the target time between live samples (default `0.25`). Use `--interval 1` for one sample per second. |
 | `--filter TEXT` | Filter by app, package, address, hostname or country. |
 | `--no-dns` | Skip reverse DNS lookups. |
-| `--update-icons` | Cache a fixed set of Google Play icons locally. Restart the dashboard to load them. |
+| `--no-icon-downloads` | Show cached icons only. |
+| `--update-icons` | Optional. Preload or refresh the entire [icon catalog](data/icon_sources.json). |
 | `--update-apps` | Refresh local app names from F-Droid and Wikidata. |
 
 Live monitoring reuses a USB shell and reads only on demand. Slower devices may sample less often. Short connections can still be missed. Android must allow ADB access to the socket tables.
+
+The dashboard fetches missing icons from Google as matching apps appear and caches them locally. Requests can reveal which apps you use. Apps outside the catalog still show their names.
 
 Reverse DNS sends public destination IPs to your system resolver by default. Hostnames may differ from visited sites.
 
