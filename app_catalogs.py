@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
-"""Public package labels. Only the explicit update command uses the network."""
+"""Public app labels and icons. Only explicit updates use the network."""
+import concurrent.futures
 import http.client
 import io
 import json
@@ -42,16 +43,79 @@ def clean_names(records):
     return {k: v for k, v in names.items() if k not in ambiguous}
 
 
-def download(url):
+def download(url, limit=64 * 1024 * 1024):
     request = urllib.request.Request(url, headers={
-        'User-Agent': 'AndroidNetworkMonitor/1.0 (manual public app label update; Python urllib)'
+        'User-Agent': 'AndroidNetworkMonitor/1.0 (manual catalog update; Python urllib)'
     })
-    limit = 64 * 1024 * 1024
     with urllib.request.urlopen(request, timeout=30) as response:
         payload = response.read(limit + 1)
     if len(payload) > limit:
-        raise ValueError('catalog download exceeded 64 MiB')
+        raise ValueError('download exceeds size limit')
     return payload
+
+
+ICON_LIMIT = 256 * 1024
+ICON_PACKAGE = re.compile(r'[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*')
+
+
+def replace_cache(path, payload):
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with tmp:
+            tmp.write(payload)
+        Path(tmp.name).replace(path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def valid_icon(payload):
+    return (payload.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')
+            and payload.endswith(b'IEND\xae\x42\x60\x82')
+            and all(0 < int.from_bytes(payload[i:i+4], 'big') <= 512 for i in (16, 20)))
+
+
+def local_icons():
+    """Only serve small, local PNGs under exact package identifiers."""
+    for path in (ROOT / 'data' / 'icons').glob('*.png'):
+        if path.is_symlink() or not ICON_PACKAGE.fullmatch(path.stem):
+            continue
+        try:
+            with path.open('rb') as image:
+                payload = image.read(ICON_LIMIT+1)
+        except OSError:
+            continue
+        if len(payload) <= ICON_LIMIT and valid_icon(payload):
+            yield path.stem, payload
+
+
+def update_icons():
+    """Fetch the same public set on every machine, independent of installed apps."""
+    data = ROOT / 'data'
+    sources = json.loads((data / 'icon_sources.json').read_text(encoding='utf-8'))
+    folder = data / 'icons'
+    folder.mkdir(exist_ok=True)
+
+    def fetch(item):
+        package, url = item
+        try:
+            if not ICON_PACKAGE.fullmatch(package):
+                raise ValueError('invalid package ID')
+            source = urllib.parse.urlsplit(url)
+            if source.scheme != 'https' or source.netloc not in ('play-lh.googleusercontent.com', 'www.gstatic.com'):
+                raise ValueError('unsupported icon source')
+            image = download(url, limit=ICON_LIMIT)
+            if not valid_icon(image):
+                raise ValueError('expected a small PNG')
+            replace_cache(folder / (package + '.png'), image)
+            return True
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            print(f'Could not update {package}: {exc}', file=sys.stderr)
+            return False
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        saved = sum(pool.map(fetch, sources.items()))
+    print(f'Cached {saved} of {len(sources)} app icons. Restart the dashboard to load them.')
+    return 0 if saved else 1
 
 
 def fdroid_labels():
@@ -99,15 +163,8 @@ def update_apps():
             labels = fetch()
             if not labels:
                 raise ValueError('no usable labels')
-            tmp = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=data, delete=False)
-            temp = Path(tmp.name)
-            try:
-                with tmp:
-                    json.dump(labels, tmp, indent=2, sort_keys=True, ensure_ascii=False)
-                    tmp.write('\n')
-                temp.replace(path)
-            finally:
-                temp.unlink(missing_ok=True)
+            text = json.dumps(labels, indent=2, sort_keys=True, ensure_ascii=False) + '\n'
+            replace_cache(path, text.encode('utf-8'))
             updated += 1
             print(f'{title}: {len(labels):,} labels saved to {path.relative_to(ROOT)}')
         except (OSError, ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile,

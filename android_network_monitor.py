@@ -16,7 +16,7 @@ import sys
 import threading
 import textwrap
 
-from app_catalogs import load_names, update_apps
+from app_catalogs import load_names, update_apps, update_icons
 from destinations import Resolver, classify, country_label
 
 STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
@@ -289,6 +289,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--update-apps', action='store_true',
                       help='refresh local app labels from F-Droid and Wikidata, then exit')
+    mode.add_argument('--update-icons', action='store_true',
+                      help='cache public app icons for the local web dashboard, then exit')
     mode.add_argument('--web', action='store_true', help='serve the local browser dashboard')
     mode.add_argument('--once', action='store_true', help='print one plain-text sample and exit')
     parser.add_argument('--port', type=int, help='local web port (default 8765)')
@@ -302,6 +304,8 @@ def main():
     try:
         if args.update_apps:
             return update_apps()
+        if args.update_icons:
+            return update_icons()
         monitor = Monitor(Phone(), args.filter, args.dns)
         if args.web:
             serve(monitor, args.port or 8765, args.recent)

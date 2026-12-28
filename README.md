@@ -19,6 +19,7 @@ Press **Space** to pause, **r** to toggle recent connections or **q** to quit.
 | `--once` | Print one snapshot and exit. |
 | `--filter TEXT` | Filter by app, package, address, hostname or country. |
 | `--no-dns` | Skip reverse DNS lookups. |
+| `--update-icons` | Cache a fixed set of Google Play icons locally. Restart the dashboard to load them. |
 | `--update-apps` | Refresh local app names from F-Droid and Wikidata. |
 
 Reverse DNS sends public destination IPs to your system resolver by default. Hostnames may differ from visited sites. Socket sampling can miss short connections and requires Android to allow ADB access to the socket tables.

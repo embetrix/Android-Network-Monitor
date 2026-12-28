@@ -23,3 +23,7 @@ Distributed under the [GNU Lesser General Public License, version 2.1](LGPL-2.1.
 ## Destination map
 
 `web/world.json` contains a simplified dot grid and country label positions derived from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:50m countries and 1:10m map units. Markers represent countries at a small scale. They do not indicate server coordinates.
+
+## Optional app icons
+
+`--update-icons` downloads a fixed list of artwork from [Google Play](https://play.google.com/store/apps) and Google's image servers. The [source URLs](icon_sources.json) are independent of the connected device. The images belong to their respective owners and stay in the local, Git-ignored `data/icons/` cache.

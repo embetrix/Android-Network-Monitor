@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
+import base64
 import contextlib
 import io
 import json
@@ -34,6 +35,26 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(monitor.main(), 1)
             update.assert_called_once_with()
             phone.assert_not_called()
+
+    @patch.object(catalogs, 'download')
+    def test_icon_cache_and_fallback(self, download):
+        png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+        data = self.root / 'data'
+        data.mkdir()
+        sources = {'org.app': 'https://play-lh.googleusercontent.com/icon',
+                   '../outside': 'https://www.gstatic.com/invalid',
+                   'org.blocked': 'https://example.org/invalid'}
+        (data / 'icon_sources.json').write_text(json.dumps(sources))
+        self.assertEqual(dict(catalogs.local_icons()), {})
+        download.side_effect = [png, b'invalid format']
+        with contextlib.redirect_stdout(self.log), contextlib.redirect_stderr(self.log), \
+                patch('sys.argv', ['monitor', '--update-icons']), patch.object(monitor, 'Phone') as phone:
+            self.assertEqual(monitor.main(), 0)
+            self.assertEqual(monitor.main(), 1)
+            phone.assert_not_called()
+        (data / 'icons' / 'broken.png').write_bytes(b'bad data')
+        self.assertEqual(download.call_count, 2)
+        self.assertEqual(dict(catalogs.local_icons()), {'org.app': png})
 
     @patch.object(catalogs, 'download')
     def test_parsing_and_priority(self, download):
