@@ -4,15 +4,15 @@
 
 Plug in over USB and watch where your apps connect in real time. Inspect TCP and connected UDP sockets by app, remote IP, port, hostname, network operator, ASN and estimated country. No root. Nothing to install on your phone.
 
-<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Fatbook has three simulated TCP connections to 175.45.177.42 on AS131279, with North Korea highlighted on the map"></a>
+<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Fatbit has three simulated TCP connections to 175.45.177.42 on AS131279, with North Korea highlighted on the map"></a>
 
 ## Quick start
 
-Your computer needs Python 3.9+ and a local ADB server.
+Your host needs Python 3.9 or later.
 
 1. Enable [Developer options](https://developer.android.com/studio/debug/dev-options) on your phone. If the menu is hidden, find **Build number** in Settings and tap it seven times.
 2. Open **Developer options** and turn on **USB debugging**.
-3. Connect one unlocked phone via USB. When prompted, tap **Allow** to [authorize ADB access](https://developer.android.com/tools/adb#Enabling) for your trusted computer.
+3. Connect one unlocked phone via USB. When prompted, tap **Allow** to [authorize ADB access](https://developer.android.com/tools/adb#Enabling) for your trusted host.
 
 ```sh
 . ~/.venv/bin/activate
@@ -24,12 +24,12 @@ Open the URL printed in your terminal. The web dashboard starts by default.
 
 The dashboard counts matching sockets. Expand a grouped row to see local ports and individual times. Duration measures the time between the first and last samples of a socket. Grouped rows show the longest duration.
 
-Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=google-chrome` to include dashboard tests.
+## Options
 
 | Option | Use |
 | --- | --- |
 | `--web` | Start the local dashboard (default). |
-| `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). Try `-p 9000`. |
+| `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). |
 | `--terminal` | Use the interactive terminal. Press **Space** to pause, **r** for recent connections or **q** to quit. |
 | `--once` | Print one snapshot and exit. |
 | `--interval SECONDS` | Set the target time between live samples (default `0.25`). Use `--interval 1` for one sample per second. |
@@ -46,5 +46,9 @@ The dashboard fetches missing icons from Google as matching apps appear and cach
 Country and network lookups run offline. **Network** shows the operator and autonomous system number (ASN) for the IP. Hover over the name for the full organization. A cloud provider may host many unrelated sites.
 
 Reverse DNS sends public destination IPs to your system resolver by default. Hostnames may differ from visited sites.
+
+## Tests
+
+Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=google-chrome` to include dashboard tests.
 
 [MIT license](LICENSE) · © 2026 Ayoub Zaki <ayoub.zaki@embetrix.com> · [Third-party data](data/NOTICE.md)
