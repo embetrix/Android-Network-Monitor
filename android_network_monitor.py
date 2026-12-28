@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
+# SPDX-License-Identifier: MIT
+
+"""Android Network Monitor reads socket tables over USB using ADB."""
+import argparse
+import collections
+import ipaddress
+import re
+import subprocess
+import time
+import sys
+import textwrap
+
+from app_catalogs import load_names, update_apps
+from destinations import Resolver, classify, country_label
+
+STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
+          5:'FIN wait 2', 6:'Time wait', 7:'Closed', 8:'Close wait',
+          9:'Last ACK', 10:'Listening', 11:'Closing', 12:'SYN received'}
+TABLES = ('tcp', 'tcp6', 'udp', 'udp6')
+COMMAND = ' && '.join(f'echo {name} && cat /proc/net/{name}' for name in TABLES)
+WINDOW = 60
+
+def package_index(output):
+    packages = collections.defaultdict(set)
+    for package, uids in re.findall(r'package:([A-Za-z0-9._]+) uid:(\d+(?:,\d+)*)', output):
+        for uid in uids.split(','):
+            packages[uid].add(package)
+    return {uid: tuple(sorted(group)) for uid, group in packages.items()}
+
+def describe(packages, names):
+    """Keep ambiguous attribution explicit, including in the searchable details."""
+    if not packages:
+        return 'Unmapped UID', '—', 'Android returned no package for this UID.'
+    if len(packages) == 1:
+        package = packages[0]
+        name = names.get(package, '—')
+        return name, package, package if name == '—' else f'{name}  ·  {package}'
+    choices = [f'{names[p]}  ·  {p}' if p in names else p for p in packages]
+    return 'Shared UID', f'{len(packages)} possible packages', '\n'.join(choices)
+
+def adb(*args):
+    result = subprocess.run(['adb', *args], capture_output=True, text=True, timeout=6)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or 'USB read failed')
+    return result.stdout.strip()
+
+def endpoint(value):
+    addr, port = value.split(':')
+    # procfs prints each 32-bit word in the phone's native byte order.
+    ip = ipaddress.ip_address(b''.join(bytes.fromhex(addr[i:i+8])[::-1]
+                                      for i in range(0, len(addr), 8)))
+    return getattr(ip, 'ipv4_mapped', None) or ip, int(port, 16)
+
+def parse(data):
+    table = None
+    headers = set()
+    rows = {}
+    for line in data.splitlines():
+        if line in TABLES:
+            table = line
+            continue
+        fields = line.split()
+        if 'local_address' in fields:
+            headers.add(table)
+            continue
+        if not table or len(fields) < 10:
+            continue
+        ip, port = endpoint(fields[2])
+        state = int(fields[3], 16)
+        if not port or ip.is_unspecified or ip.is_loopback or state in (6, 7, 10):
+            continue
+        proto = table[:3].upper()
+        key = (fields[7], proto, str(ip), port, fields[1], fields[9])
+        rows[key] = 'Connected' if proto == 'UDP' else STATES.get(state, fields[3])
+    if headers != set(TABLES):
+        raise RuntimeError('Cannot read all four socket tables')
+    return rows
+
+class Phone:
+    def __init__(self):
+        self.serial = adb('-d', 'get-serialno')
+        self.model = self.shell('getprop ro.product.model')
+        self.apps = {}
+        self.refresh = 0
+
+    def shell(self, command):
+        return adb('-s', self.serial, 'shell', command)
+
+    def poll(self):
+        if time.monotonic() >= self.refresh:
+            self.apps = package_index(self.shell('pm list packages -U'))
+            self.refresh = time.monotonic() + 60
+        return self.apps, parse(self.shell(COMMAND))
+
+
+READ_ERRORS = (RuntimeError, OSError, subprocess.SubprocessError, ValueError)
+
+
+class Monitor:
+    def __init__(self, phone, query='', dns=True):
+        self.phone = phone
+        self.names = load_names()
+        self.query = query.casefold()
+        self.history = {}
+        self.resolver = Resolver() if dns else None
+
+    def snapshot(self, wait=False):
+        apps, sockets = self.phone.poll()
+        now = time.monotonic()
+        stamp = time.strftime('%H:%M:%S')
+        for key in sockets:
+            self.history[key] = (now, stamp, apps.get(key[0], ()))
+        for key in list(self.history):
+            if now - self.history[key][0] > WINDOW:
+                del self.history[key]
+        hosts = {}
+        if self.resolver:
+            hosts = self.resolver.lookup({key[2] for key in self.history}, wait)
+        rows = []
+        for key, (_, seen, packages) in self.history.items():
+            uid, proto, ip, port = key[:4]
+            name, package, detail = describe(packages, self.names)
+            code, _ = classify(ip)
+            row = dict(app=name, package=package, uid=uid, protocol=proto, ip=ip,
+                       country=country_label(code), country_code=code if len(code) == 2 else '',
+                       hostname=hosts.get(ip, 'DNS off'),
+                       port=str(port), state=sockets.get(key, 'Last seen'), seen=seen,
+                       detail=detail, active=key in sockets)
+            if self.query in ' '.join(map(str, row.values())).casefold():
+                rows.append(row)
+        rows.sort(key=lambda r: (not r['active'], r['app'], r['package'], r['ip'], r['port']))
+        return dict(model=self.phone.model, time=stamp, rows=rows, dns=self.resolver is not None)
+
+
+def text_lines(data, recent, width):
+    rows = [r for r in data['rows'] if recent or r['active']]
+    if not rows:
+        return ['No matching connections.']
+    columns = [('app', 'APP'), ('package', 'PACKAGE'), ('uid', 'UID'), ('protocol', 'NET'),
+               ('ip', 'REMOTE IP'), ('port', 'PORT'), ('hostname', 'HOSTNAME (PTR)'),
+               ('country', 'COUNTRY'), ('state', 'STATE'), ('seen', 'SEEN')]
+    widths = {k: max(len(title), *(len(r[k]) for r in rows)) for k, title in columns}
+    lines = []
+    if sum(widths.values()) + 2 * (len(columns)-1) <= width:
+        def line(row):
+            return '  '.join(row[k].ljust(widths[k]) for k, _ in columns)
+        lines.append(line(dict(columns)))
+        lines.extend(line(row) for row in rows)
+    else:
+        for r in rows:
+            lines.append('{app}  {package}  UID {uid}'.format(**r))
+            lines.append('  {protocol}  {ip}  port {port}  {state}  {seen}'.format(**r))
+            lines.extend(textwrap.wrap('  {country}  |  {hostname}'.format(**r),
+                                       max(8, width), subsequent_indent='    '))
+    shared = {r['uid']: r['detail'] for r in rows if r['app'] == 'Shared UID'}
+    for uid, detail in shared.items():
+        lines.append(f'Possible packages for UID {uid}')
+        lines.extend('  ' + name for name in detail.splitlines())
+    return lines
+
+
+def heading(data):
+    count = sum(r['active'] for r in data['rows'])
+    dns = 'PTR on' if data['dns'] else 'PTR off'
+    return f"{data['model']}  |  {count} current  |  {data['time']}  |  {dns}  |  IP data by DB-IP.com"
+
+
+def terminal(monitor, recent):
+    import curses
+
+    def draw(screen):
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        screen.timeout(200)
+        offset, deadline = 0, 0
+        paused, history = False, recent
+        data, error = None, ''
+        while True:
+            if not paused and time.monotonic() >= deadline:
+                start = time.monotonic()
+                try:
+                    data, error = monitor.snapshot(), ''
+                except READ_ERRORS as exc:
+                    data, error = None, str(exc)
+                    monitor.history.clear()
+                deadline = start + (2 if error else 1)
+            h, w = screen.getmaxyx()
+            screen.erase()
+            def put(y, line, style=0):
+                if 0 <= y < h and w > 1:
+                    try:
+                        screen.addnstr(y, 0, line, w-1, style)
+                    except curses.error:
+                        pass
+            title = heading(data) if data else 'USB unavailable. Retrying…'
+            put(0, title + ('  [PAUSED]' if paused else ''), curses.A_REVERSE | curses.A_BOLD)
+            lines = text_lines(data, history, w-1) if data else error.splitlines()
+            page = max(1, h-3)
+            offset = min(max(0, offset), max(0, len(lines)-page))
+            for i, line in enumerate(lines[offset:offset+page]):
+                put(i+2, line, curses.A_DIM if 'Last seen' in line else 0)
+            put(h-1, 'q quit   space pause/resume   ↑↓ scroll   r recent ' +
+                ('on' if history else 'off') + f'   {offset+1}–{min(offset+page,len(lines))}/{len(lines)}',
+                curses.A_REVERSE)
+            key = screen.getch()
+            if key in (ord('q'), ord('Q'), 27):
+                return
+            if key == ord(' '):
+                paused = not paused
+            elif key == ord('r'):
+                history = not history
+            elif key in (curses.KEY_DOWN, curses.KEY_UP, curses.KEY_NPAGE, curses.KEY_PPAGE):
+                offset += {curses.KEY_DOWN: 1, curses.KEY_UP: -1,
+                           curses.KEY_NPAGE: page, curses.KEY_PPAGE: -page}[key]
+            elif key == curses.KEY_HOME:
+                offset = 0
+    curses.wrapper(draw)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--update-apps', action='store_true',
+                      help='refresh local app labels from F-Droid and Wikidata, then exit')
+    mode.add_argument('--once', action='store_true', help='print one plain-text sample and exit')
+    parser.add_argument('--filter', default='', metavar='TEXT', help='match app, package, UID or socket fields')
+    parser.add_argument('--recent', action='store_true', help='include recently observed sockets for 60 seconds')
+    parser.add_argument('--dns', action=argparse.BooleanOptionalAction, default=True,
+                        help='resolve public destination IPs via system DNS (default: on)')
+    args = parser.parse_args()
+    try:
+        if args.update_apps:
+            return update_apps()
+        monitor = Monitor(Phone(), args.filter, args.dns)
+        if args.once or not (sys.stdout.isatty() and sys.stdin.isatty()):
+            data = monitor.snapshot(wait=True)
+            print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
+        else:
+            terminal(monitor, args.recent)
+    except KeyboardInterrupt:
+        return
+    except READ_ERRORS as exc:
+        parser.exit(1, f'Monitor error: {exc}\n')
+
+
+if __name__ == '__main__':
+    sys.exit(main())
