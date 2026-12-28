@@ -11,15 +11,41 @@ import destinations
 
 class MonitorTests(unittest.TestCase):
     def test_dashboard_port(self):
-        for args, expected in [([], 8765), (['--port', '9000'], 9000), (['-p', '8080'], 8080)]:
-            with self.subTest(args=args), patch('sys.argv', ['monitor', '--web', *args]), \
+        for args, expected in [([], 8765), (['--web'], 8765), (['--port', '9000'], 9000),
+                               (['-p', '8080'], 8080), (['--web', '-p', '9000'], 9000)]:
+            with self.subTest(args=args), patch('sys.argv', ['monitor', *args]), \
                     patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
-                    patch.object(monitor, 'serve') as serve:
+                    patch.object(monitor, 'serve') as serve, patch('sys.stdout', new_callable=io.StringIO):
                 monitor.main()
                 serve.assert_called_once_with(view.return_value, expected, False)
 
+    def test_terminal_mode(self):
+        with patch('sys.argv', ['monitor', '--terminal', '--recent']), \
+                patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True), \
+                patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
+                patch.object(monitor, 'terminal') as terminal:
+            monitor.main()
+            terminal.assert_called_once_with(view.return_value, True)
+
+    def test_once_and_redirected_terminal_print_plain_countries(self):
+        for mode in ('--once', '--terminal'):
+            with self.subTest(mode=mode), patch('sys.argv', ['monitor', mode, '--no-dns']), \
+                    patch('sys.stdout', new_callable=io.StringIO) as output, \
+                    patch.object(monitor, 'Phone') as phone, patch.object(monitor, 'serve') as serve:
+                phone.return_value.model = 'Test'
+                phone.return_value.poll.return_value = ({}, {
+                    ('42', 'TCP', '1.0.1.0', 443, 'local', '1'): 'Established',
+                    ('42', 'UDP', '192.168.1.1', 53, 'local', '2'): 'Connected',
+                })
+                monitor.main()
+                serve.assert_not_called()
+                self.assertIn('China', output.getvalue())
+                self.assertIn('Local / special', output.getvalue())
+                self.assertNotIn('🇨🇳', output.getvalue())
+
     def test_invalid_dashboard_port_fails_before_usb_access(self):
-        for args in (['--web', '-p', '0'], ['--web', '--port', '65536'], ['-p', '9000']):
+        for args in (['-p', '0'], ['--web', '--port', '65536'], ['--terminal', '-p', '9000'],
+                     ['--once', '-p', '9000'], ['--update-icons', '--port', '9000']):
             with self.subTest(args=args), patch('sys.argv', ['monitor', *args]), \
                     patch('sys.stderr', new_callable=io.StringIO), patch.object(monitor, 'Phone') as phone, \
                     self.assertRaises(SystemExit) as error:

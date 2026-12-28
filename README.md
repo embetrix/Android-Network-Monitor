@@ -16,7 +16,7 @@ python3 -m pip install -r requirements.txt
 python3 android_network_monitor.py
 ```
 
-Press **Space** to pause, **r** to toggle recent connections or **q** to quit.
+Open the URL printed in your terminal. The web dashboard starts by default.
 
 The dashboard counts matching sockets. Expand a grouped row to see local ports and individual times. Duration measures the time between the first and last samples of a socket. Grouped rows show the longest duration.
 
@@ -24,8 +24,9 @@ Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=g
 
 | Option | Use |
 | --- | --- |
-| `--web` | Open [127.0.0.1:8765](http://127.0.0.1:8765/) in your browser. |
-| `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). Try `--web -p 9000`. |
+| `--web` | Start the local dashboard (default). |
+| `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). Try `-p 9000`. |
+| `--terminal` | Use the interactive terminal. Press **Space** to pause, **r** for recent connections or **q** to quit. |
 | `--once` | Print one snapshot and exit. |
 | `--filter TEXT` | Filter by app, package, address, hostname or country. |
 | `--no-dns` | Skip reverse DNS lookups. |

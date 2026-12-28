@@ -338,30 +338,37 @@ def serve(monitor, port, recent):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--update-apps', action='store_true',
+    parser.set_defaults(mode='web')
+    mode.add_argument('--update-apps', dest='mode', action='store_const', const='update-apps',
                       help='refresh local app labels from F-Droid and Wikidata, then exit')
-    mode.add_argument('--update-icons', action='store_true',
+    mode.add_argument('--update-icons', dest='mode', action='store_const', const='update-icons',
                       help='cache public app icons for the local web dashboard, then exit')
-    mode.add_argument('--web', action='store_true', help='serve the local browser dashboard')
-    mode.add_argument('--once', action='store_true', help='print one plain-text sample and exit')
+    mode.add_argument('--web', dest='mode', action='store_const', const='web',
+                      help='serve the local browser dashboard (default)')
+    mode.add_argument('--terminal', dest='mode', action='store_const', const='terminal',
+                      help='monitor connections in the terminal')
+    mode.add_argument('--once', dest='mode', action='store_const', const='once',
+                      help='print one plain-text sample and exit')
     parser.add_argument('-p', '--port', type=int, metavar='PORT',
-                        help=f'local dashboard port for --web (default: {DEFAULT_WEB_PORT})')
+                        help=f'local dashboard port (default: {DEFAULT_WEB_PORT})')
     parser.add_argument('--filter', default='', metavar='TEXT', help='match app, package, UID or socket fields')
     parser.add_argument('--recent', action='store_true', help='include recently observed sockets for 60 seconds')
     parser.add_argument('--dns', action=argparse.BooleanOptionalAction, default=True,
                         help='resolve public destination IPs via system DNS (default: on)')
     args = parser.parse_args()
-    if args.port is not None and (not args.web or not 1 <= args.port <= 65535):
-        parser.error('--port requires --web and a port between 1 and 65535')
+    if args.port is not None and args.mode != 'web':
+        parser.error('--port is only available in web mode')
+    if args.port is not None and not 1 <= args.port <= 65535:
+        parser.error('--port must be between 1 and 65535')
     try:
-        if args.update_apps:
+        if args.mode == 'update-apps':
             return update_apps()
-        if args.update_icons:
+        if args.mode == 'update-icons':
             return update_icons()
         monitor = Monitor(Phone(), args.filter, args.dns)
-        if args.web:
+        if args.mode == 'web':
             serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent)
-        elif args.once or not (sys.stdout.isatty() and sys.stdin.isatty()):
+        elif args.mode == 'once' or not (sys.stdout.isatty() and sys.stdin.isatty()):
             data = monitor.snapshot(wait=True)
             print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
         else:
