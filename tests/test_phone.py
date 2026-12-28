@@ -12,11 +12,11 @@ import android_network_monitor as monitor
 MODEL = 'getprop ro.product.model'
 PACKAGES = 'pm list packages -U'
 SOCKETS = (
-    'tcp\n sl local_address rem_address\n'
+    ' sl local_address rem_address\n'
     ' 0: 0100007F:2000 016433C6:01BB 01 0 0 0 10001 0 123\n'
-    'tcp6\n sl local_address remote_address\n'
-    'udp\n sl local_address rem_address\n'
-    'udp6\n sl local_address remote_address\n'
+    ' sl local_address remote_address\n'
+    ' sl local_address rem_address\n'
+    ' sl local_address remote_address\n'
 )
 
 

@@ -121,14 +121,16 @@ class MonitorTests(unittest.TestCase):
                 self.assertEqual((str(ip), port), (expected, 443))
 
     def test_socket_selection(self):
-        data = ''.join(f'{name}\n sl local_address remote_address\n' for name in monitor.TABLES)
+        data = ' sl local_address remote_address\n' * len(monitor.TABLES)
         for ip, state in [('00000000', '07'), ('0100007F', '01'), ('016433C6', '01')]:
             data += f'0: 00000000:2000 {ip}:01BB {state} 0 0 0 123 0 456\n'
         rows = monitor.parse(data)
         self.assertEqual(len(rows), 1)
         self.assertEqual(next(iter(rows))[:4], ('123', 'UDP', '198.51.100.1', 443))
         with self.assertRaises(RuntimeError):
-            monitor.parse('tcp\n sl local_address remote_address\n')
+            monitor.parse(' sl local_address remote_address\n')
+        with self.assertRaises(RuntimeError):
+            monitor.parse(data + ' sl local_address remote_address\n')
 
     def test_package_index(self):
         apps = monitor.package_index('package:x uid:1,2\npackage:y uid:2\npackage:y uid:2')
