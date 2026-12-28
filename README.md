@@ -19,6 +19,7 @@ Run the offline tests with `python3 -m unittest discover -s tests`.
 | Option | Use |
 | --- | --- |
 | `--web` | Open [127.0.0.1:8765](http://127.0.0.1:8765/) in your browser. |
+| `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). Try `--web -p 9000`. |
 | `--once` | Print one snapshot and exit. |
 | `--filter TEXT` | Filter by app, package, address, hostname or country. |
 | `--no-dns` | Skip reverse DNS lookups. |

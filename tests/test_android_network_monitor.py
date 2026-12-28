@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
+import io
 import unittest
 from unittest.mock import Mock, patch
 
@@ -9,6 +10,23 @@ import destinations
 
 
 class MonitorTests(unittest.TestCase):
+    def test_dashboard_port(self):
+        for args, expected in [([], 8765), (['--port', '9000'], 9000), (['-p', '8080'], 8080)]:
+            with self.subTest(args=args), patch('sys.argv', ['monitor', '--web', *args]), \
+                    patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
+                    patch.object(monitor, 'serve') as serve:
+                monitor.main()
+                serve.assert_called_once_with(view.return_value, expected, False)
+
+    def test_invalid_dashboard_port_fails_before_usb_access(self):
+        for args in (['--web', '-p', '0'], ['--web', '--port', '65536'], ['-p', '9000']):
+            with self.subTest(args=args), patch('sys.argv', ['monitor', *args]), \
+                    patch('sys.stderr', new_callable=io.StringIO), patch.object(monitor, 'Phone') as phone, \
+                    self.assertRaises(SystemExit) as error:
+                monitor.main()
+            self.assertEqual(error.exception.code, 2)
+            phone.assert_not_called()
+
     def test_dns_command_line(self):
         for args, enabled in [([], True), (['--dns'], True), (['--no-dns'], False)]:
             with self.subTest(args=args), patch('sys.argv', ['monitor', '--web', *args]), \

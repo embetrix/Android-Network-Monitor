@@ -27,6 +27,7 @@ TABLES = ('tcp', 'tcp6', 'udp', 'udp6')
 COMMAND = ' && '.join(f'echo {name} && cat /proc/net/{name}' for name in TABLES)
 WINDOW = 60
 ADB_TIMEOUT = 6
+DEFAULT_WEB_PORT = 8765
 
 def package_index(output):
     packages = collections.defaultdict(set)
@@ -308,7 +309,8 @@ def main():
                       help='cache public app icons for the local web dashboard, then exit')
     mode.add_argument('--web', action='store_true', help='serve the local browser dashboard')
     mode.add_argument('--once', action='store_true', help='print one plain-text sample and exit')
-    parser.add_argument('--port', type=int, help='local web port (default 8765)')
+    parser.add_argument('-p', '--port', type=int, metavar='PORT',
+                        help=f'local dashboard port for --web (default: {DEFAULT_WEB_PORT})')
     parser.add_argument('--filter', default='', metavar='TEXT', help='match app, package, UID or socket fields')
     parser.add_argument('--recent', action='store_true', help='include recently observed sockets for 60 seconds')
     parser.add_argument('--dns', action=argparse.BooleanOptionalAction, default=True,
@@ -323,7 +325,7 @@ def main():
             return update_icons()
         monitor = Monitor(Phone(), args.filter, args.dns)
         if args.web:
-            serve(monitor, args.port or 8765, args.recent)
+            serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent)
         elif args.once or not (sys.stdout.isatty() and sys.stdin.isatty()):
             data = monitor.snapshot(wait=True)
             print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
