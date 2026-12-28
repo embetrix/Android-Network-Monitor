@@ -307,16 +307,32 @@ function render() {
   byId('count').textContent = rows.length;
 }
 
+function sortBy(key, order) {
+  sortKey = key;
+  direction = order;
+  byId('sort').value = key;
+  byId('order').disabled = !key;
+  byId('order').textContent = order === 1 ? '↑' : '↓';
+  byId('order').setAttribute('aria-label', order === 1 ? 'Sort descending' : 'Sort ascending');
+  document.querySelector('th[aria-sort]')?.removeAttribute('aria-sort');
+  if (key) {
+    const header = document.querySelector('th[data-sort="' + key + '"]');
+    header.setAttribute('aria-sort', order === 1 ? 'ascending' : 'descending');
+  }
+  render();
+}
+
+byId('sort').onchange = event => sortBy(event.target.value, 1);
+byId('order').onclick = () => sortBy(sortKey, -direction);
 for (const th of document.querySelectorAll('th[data-sort]')) {
-  const button = element('button', th.textContent);
+  const key = th.dataset.sort;
+  const label = th.firstChild.textContent;
+  byId('sort').add(new Option(key === 'ip' ? 'Remote IP' : label, key));
+  const button = element('button', '');
+  th.firstChild.replaceWith(element('span', label));
+  button.append(...th.childNodes);
   th.replaceChildren(button);
-  button.onclick = () => {
-    direction = sortKey === th.dataset.sort ? -direction : 1;
-    sortKey = th.dataset.sort;
-    document.querySelector('th[aria-sort]')?.removeAttribute('aria-sort');
-    th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
-    render();
-  };
+  button.onclick = () => sortBy(key, sortKey === key ? -direction : 1);
 }
 
 function statusLabel(text) {
