@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com> -->
+<!-- SPDX-License-Identifier: MIT -->
+
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Android Network Monitor</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/monitor.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#13c691"/><path d="M5 18h6l4-9 5 16 3-7h6" fill="none" stroke="#09263b" stroke-width="2.5" stroke-linejoin="round"/></svg>Android Network Monitor</div>
+  <div class="device"><svg width="14" height="20" viewBox="0 0 14 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="1" width="12" height="18" rx="2.5"/><path d="M5 16h4"/></svg><span id="model">Android</span><span class="usb">USB</span></div>
+</div></header>
+<main class="wrap">
+  <div class="title"><h1>Connections</h1><div class="tools"><span id="status" role="status">Connecting</span><time id="time"></time><button id="pause" disabled>Pause</button></div></div>
+  <div id="error" role="alert" hidden></div>
+  <section id="metrics" aria-label="Current socket counts">
+    <div>Active sockets<strong id="total">—</strong></div>
+    <div>TCP<strong id="tcp">—</strong></div>
+    <div>UDP<strong id="udp">—</strong></div>
+    <div>IPv4<strong id="ipv4">—</strong></div>
+    <div>IPv6<strong id="ipv6">—</strong></div>
+  </section>
+  <section class="panel" aria-label="Connection list">
+    <div class="filters">
+      <input id="query" type="search" aria-label="Search connections" placeholder="Search app, IP, hostname or country…" autocomplete="off">
+      <select id="protocol" aria-label="Protocol"><option value="">All protocols</option><option>TCP</option><option>UDP</option></select>
+      <select id="family" aria-label="IP version"><option value="">All IPs</option><option>IPv4</option><option>IPv6</option></select>
+      <label><input id="recent" type="checkbox">Last 60 seconds</label>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>App / Package</th><th>UID</th><th>Protocol</th><th>Remote IP / Hostname (PTR)</th><th>Country</th><th>Port</th><th>State</th><th>Last seen</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div id="footer"><span id="count"></span><span id="hint">Click an IP address to copy it</span></div>
+  </section>
+  <p id="dns"></p>
+  <p>Approximate IP geolocation by <a href="https://db-ip.com/" rel="noreferrer" target="_blank">DB-IP</a> · Short connections and unconnected UDP traffic can be missed.</p>
+</main>
+</body></html>

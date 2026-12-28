@@ -5,11 +5,15 @@
 """Android Network Monitor reads socket tables over USB using ADB."""
 import argparse
 import collections
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
+import json
+from pathlib import Path
 import re
 import subprocess
 import time
 import sys
+import threading
 import textwrap
 
 from app_catalogs import load_names, update_apps
@@ -221,22 +225,87 @@ def terminal(monitor, recent):
     curses.wrapper(draw)
 
 
+def serve(monitor, port, recent):
+    # Only serve the dashboard assets. Never expose the working directory.
+    assets = {}
+    for filename, mime in [('index.html', 'text/html'), ('style.css', 'text/css'),
+                           ('monitor.js', 'text/javascript')]:
+        path = Path(__file__).parent / 'web' / filename
+        assets['/' if filename == 'index.html' else '/'+filename] = (mime, path.read_bytes())
+    lock = threading.Lock()
+    cached = None
+    expires = 0
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            nonlocal cached, expires
+            if self.headers.get('Host') != host or self.headers.get('Sec-Fetch-Site') == 'cross-site':
+                self.send_error(403)
+                return
+            if self.path == '/snapshot':
+                if self.headers.get('X-Monitor') != '1':
+                    self.send_error(403)
+                    return
+                with lock:
+                    if time.monotonic() >= expires:
+                        expires = time.monotonic() + 0.9
+                        try:
+                            data = monitor.snapshot()
+                            data['recent'] = recent
+                        except READ_ERRORS:
+                            monitor.history.clear()
+                            data = {'error': 'USB unavailable. Check the cable and ADB authorization.'}
+                        cached = json.dumps(data).encode()
+                    mime, body = 'application/json', cached
+            elif self.path in assets:
+                mime, body = assets[self.path]
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', mime + '; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Security-Policy',
+                             "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    with ThreadingHTTPServer(('127.0.0.1', port), Handler) as server:
+        host = f'127.0.0.1:{server.server_port}'
+        print(f'Open http://{host}/   •   Press Ctrl+C to stop the server.', flush=True)
+        server.serve_forever()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--update-apps', action='store_true',
                       help='refresh local app labels from F-Droid and Wikidata, then exit')
+    mode.add_argument('--web', action='store_true', help='serve the local browser dashboard')
     mode.add_argument('--once', action='store_true', help='print one plain-text sample and exit')
+    parser.add_argument('--port', type=int, help='local web port (default 8765)')
     parser.add_argument('--filter', default='', metavar='TEXT', help='match app, package, UID or socket fields')
     parser.add_argument('--recent', action='store_true', help='include recently observed sockets for 60 seconds')
     parser.add_argument('--dns', action=argparse.BooleanOptionalAction, default=True,
                         help='resolve public destination IPs via system DNS (default: on)')
     args = parser.parse_args()
+    if args.port is not None and (not args.web or not 1 <= args.port <= 65535):
+        parser.error('--port requires --web and a port between 1 and 65535')
     try:
         if args.update_apps:
             return update_apps()
         monitor = Monitor(Phone(), args.filter, args.dns)
-        if args.once or not (sys.stdout.isatty() and sys.stdin.isatty()):
+        if args.web:
+            serve(monitor, args.port or 8765, args.recent)
+        elif args.once or not (sys.stdout.isatty() and sys.stdin.isatty()):
             data = monitor.snapshot(wait=True)
             print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
         else:
