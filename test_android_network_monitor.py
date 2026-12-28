@@ -1,0 +1,114 @@
+# SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
+# SPDX-License-Identifier: MIT
+
+import unittest
+from unittest.mock import Mock, patch
+
+import android_network_monitor as monitor
+import destinations
+
+
+class MonitorTests(unittest.TestCase):
+    def test_dns_command_line(self):
+        for args, enabled in [([], True), (['--dns'], True), (['--no-dns'], False)]:
+            with self.subTest(args=args), patch('sys.argv', ['monitor', '--web', *args]), \
+                    patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
+                    patch.object(monitor, 'serve'):
+                monitor.main()
+                self.assertIs(view.call_args.args[2], enabled)
+
+    def test_flag_and_country_name(self):
+        self.assertEqual(destinations.country_label('DE'), '🇩🇪 Germany')
+        self.assertEqual(destinations.country_label('Local / special'), 'Local / special')
+        self.assertEqual(destinations.country_label('Unknown'), 'Unknown')
+        phone = Mock(model='Test')
+        phone.poll.return_value = ({}, {('42', 'TCP', '1.0.1.0', 443, 'local', '1'): 'Established'})
+        data = monitor.Monitor(phone, 'CN', dns=False).snapshot()
+        self.assertEqual(data['rows'][0]['country'], '🇨🇳 China')
+        for width in (80, 250):
+            output = '\n'.join(monitor.text_lines(data, False, width))
+            self.assertIn('🇨🇳 China', output)
+            self.assertNotIn('(CN)', output)
+
+    def test_country_table_and_nonpublic_addresses(self):
+        for ip in ('1.0.0.0', '1.0.0.255'):
+            self.assertIn('AU', destinations.classify(ip)[0])
+        self.assertIn('CN', destinations.classify('1.0.1.0')[0])
+        self.assertTrue(destinations.classify('2001:4860:4860::8888')[1])
+        self.assertNotIn(destinations.classify('2001:4860:4860::8888')[0], ('Unknown', 'Unavailable'))
+        for ip in ('192.168.1.1', 'fc00::1', 'fe80::1', '224.0.0.1', 'ff02::1'):
+            self.assertFalse(destinations.classify(ip)[1])
+
+    @patch('destinations.socket.gethostbyaddr')
+    def test_dns_default_opt_out_and_cache(self, resolve):
+        phone = Mock(model='Test')
+        sockets = {('42', 'TCP', ip, 443, 'local', '1'): 'Established'
+                   for ip in ('1.0.0.1', '10.0.0.1')}
+        phone.poll.return_value = ({'42': ('one',)}, sockets)
+        offline = monitor.Monitor(phone, 'AU', dns=False).snapshot()
+        self.assertEqual(len(offline['rows']), 1)
+        self.assertEqual(offline['rows'][0]['hostname'], 'DNS off')
+        resolve.assert_not_called()
+        resolve.return_value = ('Server.Example.', [], [])
+        view = monitor.Monitor(phone, 'server.example')
+        for width in (80, 250):
+            data = view.snapshot(wait=True)
+            self.assertEqual(len(data['rows']), 1)
+            text = '\n'.join(monitor.text_lines(data, False, width))
+            self.assertIn('server.example', text)
+            self.assertIn('🇦🇺 Australia', text)
+        resolve.assert_called_once_with('1.0.0.1')
+
+    @patch('destinations.socket.gethostbyaddr')
+    def test_missing_or_invalid_ptr(self, resolve):
+        resolve.side_effect = [OSError(), ('bad\x1b[2J', [], [])]
+        for _ in range(2):
+            self.assertEqual(destinations.reverse_dns('1.0.0.1'), '—')
+
+    def test_endpoints(self):
+        for addr, expected in [('016433C6', '198.51.100.1'),
+                               ('0000000000000000FFFF0000016433C6', '198.51.100.1'),
+                               ('B80D0120000000000000000001000000', '2001:db8::1')]:
+            with self.subTest(addr=addr):
+                ip, port = monitor.endpoint(addr + ':01BB')
+                self.assertEqual((str(ip), port), (expected, 443))
+
+    def test_socket_selection(self):
+        data = ''.join(f'{name}\n sl local_address remote_address\n' for name in monitor.TABLES)
+        for ip, state in [('00000000', '07'), ('0100007F', '01'), ('016433C6', '01')]:
+            data += f'0: 00000000:2000 {ip}:01BB {state} 0 0 0 123 0 456\n'
+        rows = monitor.parse(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(next(iter(rows))[:4], ('123', 'UDP', '198.51.100.1', 443))
+        with self.assertRaises(RuntimeError):
+            monitor.parse('tcp\n sl local_address remote_address\n')
+
+    def test_package_index(self):
+        apps = monitor.package_index('package:x uid:1,2\npackage:y uid:2\npackage:y uid:2')
+        self.assertEqual(apps, {'1': ('x',), '2': ('x', 'y')})
+        self.assertEqual(monitor.describe(apps['1'], {})[1], 'x')
+        self.assertEqual(monitor.describe((), {})[0], 'Unmapped UID')
+
+    def test_search_shared_label_and_expiration(self):
+        phone = Mock(model='Test')
+        key = ('42', 'TCP', '192.0.2.1', 443, 'local', '1')
+        apps = {'42': ('one', 'two')}
+        phone.poll.side_effect = [(apps, {key: 'Established'}), ({}, {}), ({}, {})]
+        view = monitor.Monitor(phone, 'EXAMPLE', dns=False)
+        view.names = {'one': 'Example'}
+        with patch.object(monitor.time, 'monotonic', side_effect=[0, 5, 61]):
+            current = view.snapshot()
+            self.assertEqual(current['rows'][0]['app'], 'Shared UID')
+            for width in (80, 200):
+                output = '\n'.join(monitor.text_lines(current, False, width))
+                self.assertIn('Example', output)
+                self.assertIn('two', output)
+            past = view.snapshot()
+            self.assertFalse(past['rows'][0]['active'])
+            self.assertEqual(monitor.text_lines(past, False, 80), ['No matching connections.'])
+            self.assertIn('Last seen', '\n'.join(monitor.text_lines(past, True, 80)))
+            self.assertEqual(view.snapshot()['rows'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()
