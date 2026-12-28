@@ -2,6 +2,8 @@
 
 View Android TCP and connected UDP sockets over USB, with app names, remote IPs, ports, hostnames and estimated countries. No root or phone app required.
 
+<a href="img/dashboard.png"><img src="img/dashboard.png" width="75%" alt="Android Network Monitor dashboard with sample connections and destination countries"></a>
+
 ## Quick start
 
 Use Python 3.9+ and a local ADB server. Enable **USB debugging**, connect one Android device and approve the prompt on the phone.
