@@ -47,6 +47,13 @@ window.addEventListener('load', () => {
   const group = rows.querySelector('.sockets');
   group.querySelector('summary').click();
   check(group.open && group.innerText.includes('45000') && group.innerText.includes('45001'), 'Local ports');
+  check(!rows.querySelector('.app-icon'), 'Pending icon leaves app text visible');
+  sample.icon = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  render();
+  const icon = rows.querySelector('.app-icon');
+  render();
+  check(icon && rows.querySelector('.app-icon') === icon && rows.querySelectorAll('.app-icon').length === 1 &&
+        group.open, 'Late icon appears once without collapsing socket details');
   check(rows.querySelector('.duration').textContent === '1m 0s', 'Longest duration');
   check(!!byId('sort').offsetWidth === mobile, 'Mobile sort visibility');
   byId('sort').value = 'duration';

@@ -17,7 +17,7 @@ class MonitorTests(unittest.TestCase):
                     patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
                     patch.object(monitor, 'serve') as serve, patch('sys.stdout', new_callable=io.StringIO):
                 monitor.main()
-                serve.assert_called_once_with(view.return_value, expected, False, 0.25)
+                serve.assert_called_once_with(view.return_value, expected, False, 0.25, auto_icons=True)
                 monitor.Phone.return_value.close.assert_called_once_with()
 
     def test_terminal_mode(self):
@@ -29,10 +29,10 @@ class MonitorTests(unittest.TestCase):
             terminal.assert_called_once_with(view.return_value, True, 0.5)
 
     def test_dashboard_interval(self):
-        with patch('sys.argv', ['monitor', '--interval', '1']), patch.object(monitor, 'Phone'), \
+        with patch('sys.argv', ['monitor', '--interval', '1', '--no-icon-downloads']), patch.object(monitor, 'Phone'), \
                 patch.object(monitor, 'Monitor') as view, patch.object(monitor, 'serve') as serve:
             monitor.main()
-            serve.assert_called_once_with(view.return_value, 8765, False, 1)
+            serve.assert_called_once_with(view.return_value, 8765, False, 1, auto_icons=False)
 
     def test_invalid_interval_fails_before_usb_access(self):
         for value in ('0', '-1', 'nan', 'inf', '0.0001'):

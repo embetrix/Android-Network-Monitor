@@ -20,7 +20,7 @@ import textwrap
 
 from adbutils import AdbClient, AdbError
 
-from app_catalogs import load_names, local_icons, update_apps, update_icons
+from app_catalogs import DashboardIcons, load_names, update_apps, update_icons
 from destinations import COUNTRY_NAMES, Resolver, classify, country_label
 
 STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
@@ -308,7 +308,7 @@ def terminal(monitor, recent, interval=DEFAULT_INTERVAL):
     curses.wrapper(draw)
 
 
-def serve(monitor, port, recent, interval=DEFAULT_INTERVAL):
+def serve(monitor, port, recent, interval=DEFAULT_INTERVAL, auto_icons=True):
     # Only serve the dashboard assets. Never expose the working directory.
     assets = {}
     web = Path(__file__).parent / 'web'
@@ -319,8 +319,6 @@ def serve(monitor, port, recent, interval=DEFAULT_INTERVAL):
         assets['/world.json'] = ('application/json', (web / 'world.json').read_bytes())
     except OSError as exc:
         print(f'Map unavailable: {exc}', file=sys.stderr)
-    for package, png in local_icons():
-        assets[f'/icons/{package}.png'] = ('image/png', png)
     lock = threading.Lock()
     cached = None
     expires = 0
@@ -348,6 +346,10 @@ def serve(monitor, port, recent, interval=DEFAULT_INTERVAL):
                             data['interval_ms'] = round(interval * 1000)
                             for row in data['rows']:
                                 url = f"/icons/{row['package']}.png"
+                                if url not in assets:
+                                    png = icons.get(row['package'])
+                                    if png:
+                                        assets[url] = ('image/png', png)
                                 if url in assets:
                                     row['icon'] = url
                         except READ_ERRORS:
@@ -374,8 +376,10 @@ def serve(monitor, port, recent, interval=DEFAULT_INTERVAL):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
-    with ThreadingHTTPServer(('127.0.0.1', port), Handler) as server:
+    with closing(DashboardIcons(auto_icons)) as icons, ThreadingHTTPServer(('127.0.0.1', port), Handler) as server:
         host = f'127.0.0.1:{server.server_port}'
+        if auto_icons:
+            print('Missing app icons load from Google on demand. Use --no-icon-downloads for cached icons only.')
         print(f'Open http://{host}/   •   Press Ctrl+C to stop the server.', flush=True)
         server.serve_forever()
 
@@ -402,7 +406,11 @@ def main():
     parser.add_argument('--recent', action='store_true', help='include recently observed sockets for 60 seconds')
     parser.add_argument('--dns', action=argparse.BooleanOptionalAction, default=True,
                         help='resolve public destination IPs via system DNS (default: on)')
+    parser.add_argument('--no-icon-downloads', action='store_true',
+                        help='show only cached icons in the dashboard')
     args = parser.parse_args()
+    if args.no_icon_downloads and args.mode == 'update-icons':
+        parser.error('--no-icon-downloads conflicts with --update-icons')
     if args.port is not None and args.mode != 'web':
         parser.error('--port is only available in web mode')
     if args.port is not None and not 1 <= args.port <= 65535:
@@ -422,7 +430,8 @@ def main():
                 data = monitor.snapshot(wait=True)
                 print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
             elif args.mode == 'web':
-                serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent, args.interval)
+                serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent, args.interval,
+                      auto_icons=not args.no_icon_downloads)
             else:
                 terminal(monitor, args.recent, args.interval)
     except KeyboardInterrupt:

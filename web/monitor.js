@@ -232,14 +232,6 @@ function makeRow(r) {
   const app = element('div', '', 'app');
   tr.insertCell().append(app);
   const identity = element('div', '', 'identity');
-  if (r.icon) {
-    const icon = new Image();
-    icon.alt = '';
-    icon.className = 'app-icon';
-    icon.onerror = () => icon.remove();
-    icon.src = r.icon;
-    app.append(icon);
-  }
   app.append(identity);
   if (r.app === 'Shared UID') {
     const details = document.createElement('details');
@@ -328,6 +320,16 @@ function render() {
   const keep = new Set();
   for (const {key, row: r, sockets} of groups) {
     const tr = elements.get(key) || makeRow(r);
+    // The local icon can become available after this row first appeared.
+    if (r.icon && tr.dataset.icon !== r.icon) {
+      tr.dataset.icon = r.icon;
+      const icon = new Image();
+      icon.alt = '';
+      icon.className = 'app-icon';
+      icon.onerror = () => icon.remove();
+      icon.src = r.icon;
+      tr.querySelector('.app').prepend(icon);
+    }
     tr.className = r.active ? '' : 'old';
     tr.querySelector('.hostname').textContent = data.dns && r.hostname !== '—' ? r.hostname : '';
     const state = tr.querySelector('.state');
