@@ -238,8 +238,8 @@ function makeRow(r) {
     details.append(element('summary', r.app + ' · ' + r.package), element('small', r.detail));
     identity.append(details);
   } else {
-    identity.textContent = r.app === '—' ? r.package : r.app;
-    if (r.app !== '—') {
+    identity.textContent = r.app === 'NA' ? r.package : r.app;
+    if (r.app !== 'NA') {
       const pkg = element('small', '');
       for (const part of r.package.split('.')) {
         if (pkg.hasChildNodes()) pkg.append('.', document.createElement('wbr'));
@@ -256,7 +256,7 @@ function makeRow(r) {
   tr.insertCell().append(ip, element('small', '', 'hostname'));
   const network = tr.insertCell();
   network.className = 'network';
-  network.append(element('span', r.network || '—'), element('small', r.asn, 'asn'));
+  network.append(element('span', r.network || 'NA'), element('small', r.asn, 'asn'));
   if (r.organization) network.title = r.organization;
   tr.insertCell().textContent = r.country;
   tr.insertCell().textContent = r.port;
@@ -342,7 +342,7 @@ function render() {
       tr.querySelector('.app').prepend(icon);
     }
     tr.className = r.active ? '' : 'old';
-    tr.querySelector('.hostname').textContent = data.dns && r.hostname !== '—' ? r.hostname : '';
+    tr.querySelector('.hostname').textContent = data.dns && r.hostname !== 'NA' ? r.hostname : '';
     const state = tr.querySelector('.state');
     state.textContent = r.state;
     state.classList.toggle('open', ['Established','Connected'].includes(r.state));

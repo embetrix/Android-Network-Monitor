@@ -131,7 +131,7 @@ def reverse_dns(ip):
             return name
     except (OSError, UnicodeError):
         pass
-    return '—'
+    return 'NA'
 
 
 class Resolver:
@@ -150,7 +150,7 @@ class Resolver:
             ip = self.work.get()
             hostname = reverse_dns(ip)
             with self.ready:
-                self.results[ip] = (time.monotonic() + (60 if hostname == '—' else 600), hostname)
+                self.results[ip] = (time.monotonic() + (60 if hostname == 'NA' else 600), hostname)
                 if len(self.results) > 2048:
                     self.results.popitem(last=False)
                 self.pending.remove(ip)
@@ -161,7 +161,7 @@ class Resolver:
         with self.ready:
             for ip in ips:
                 if not classify(ip)[1]:
-                    result[ip] = '—'
+                    result[ip] = 'NA'
                     continue
                 expires, name = self.results.get(ip, (0, None))
                 if expires > time.monotonic():
@@ -177,5 +177,5 @@ class Resolver:
             if wait:
                 self.ready.wait_for(lambda: self.pending.isdisjoint(ips), timeout=3)
             for ip in ips - result.keys():
-                result[ip] = self.results[ip][1] if ip in self.results else ('—' if wait else '…')
+                result[ip] = self.results[ip][1] if ip in self.results else ('NA' if wait else '…')
         return result

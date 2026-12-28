@@ -103,6 +103,14 @@ class MonitorTests(unittest.TestCase):
             self.assertFalse(destinations.classify(ip)[1])
             self.assertEqual(destinations.network_info(ip), ('', '', ''))
 
+    def test_missing_values_in_console(self):
+        phone = Mock(model='Test')
+        phone.poll.return_value = ({}, {('42', 'TCP', '192.168.1.1', 443, 'local', '1'): 'Established'})
+        data = monitor.Monitor(phone, dns=False).snapshot()
+        header, row = monitor.text_lines(data, False, 300)
+        for field in ('PACKAGE', 'LOCAL PORT', 'NETWORK', 'ASN'):
+            self.assertEqual(row[header.index(field):].split()[0], 'NA')
+
     def test_offline_networks_and_unmapped_ranges(self):
         examples = [
             ('1.1.1.1', 'AS13335', 'Cloudflare'),
@@ -173,7 +181,7 @@ class MonitorTests(unittest.TestCase):
     def test_missing_or_invalid_ptr(self, resolve):
         resolve.side_effect = [OSError(), ('bad\x1b[2J', [], [])]
         for _ in range(2):
-            self.assertEqual(destinations.reverse_dns('1.0.0.1'), '—')
+            self.assertEqual(destinations.reverse_dns('1.0.0.1'), 'NA')
 
     def test_endpoints(self):
         for addr, expected in [('016433C6', '198.51.100.1'),

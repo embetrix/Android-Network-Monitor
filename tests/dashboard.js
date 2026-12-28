@@ -95,6 +95,7 @@ window.addEventListener('load', () => {
   byId('recent').click();
   check(byId('total').textContent === '3' && rows.children.length === 2 && rows.querySelector('.old'),
         'Recent sockets remain separate');
+  check(rows.querySelector('.old .network').textContent === 'NA', 'Missing network displays NA');
   input('query', '45001');
   check(byId('count').textContent === '1' && !rows.querySelector('.sockets') &&
         rows.querySelector('.duration').textContent === '2s',

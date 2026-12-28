@@ -49,11 +49,11 @@ def package_index(output):
 def describe(packages, names):
     """Keep ambiguous attribution explicit, including in the searchable details."""
     if not packages:
-        return 'Unmapped UID', '—', 'Android returned no package for this UID.'
+        return 'Unmapped UID', 'NA', 'Android returned no package for this UID.'
     if len(packages) == 1:
         package = packages[0]
-        name = names.get(package, '—')
-        return name, package, package if name == '—' else f'{name}  ·  {package}'
+        name = names.get(package, 'NA')
+        return name, package, package if name == 'NA' else f'{name}  ·  {package}'
     choices = [f'{names[p]}  ·  {p}' if p in names else p for p in packages]
     return 'Shared UID', f'{len(packages)} possible packages', '\n'.join(choices)
 
@@ -201,7 +201,7 @@ class Monitor:
                        asn=asn, organization=organization, network=network,
                        country=country_label(code), country_code=code if len(code) == 2 else '',
                        hostname=hosts.get(ip, 'DNS off'),
-                       port=str(port), local_port=str(int(local_hex, 16)) if local_hex else '—',
+                       port=str(port), local_port=str(int(local_hex, 16)) if local_hex else 'NA',
                        state=sockets.get(key, 'Last seen'), seen=obs.seen,
                        first_seen=obs.first_seen, duration=int(obs.last - obs.start),
                        detail=detail, active=key in sockets)
@@ -225,7 +225,7 @@ def text_lines(data, recent, width):
         if r['network'] not in network:
             network = f"{r['network']} ({network})"
         rows.append(dict(r, duration=duration, state=state, country=country,
-                         network=network or '—', asn=r['asn'] or '—'))
+                         network=network or 'NA', asn=r['asn'] or 'NA'))
     if not rows:
         return ['No matching connections.']
     columns = [('app', 'APP'), ('package', 'PACKAGE'), ('uid', 'UID'), ('protocol', 'NET'),
@@ -246,8 +246,8 @@ def text_lines(data, recent, width):
                          '  {protocol}  local {local_port}  →  {ip}  port {port}',
                          '  {state}  |  First seen {first_seen}  |  Duration {duration}',
                          '  {country}  |  {hostname}']
-            if r['network'] != '—':
-                templates.append('  {network}  |  {asn}' if r['asn'] != '—' else '  Network: {network}')
+            if r['network'] != 'NA':
+                templates.append('  {network}  |  {asn}' if r['asn'] != 'NA' else '  Network: {network}')
             for template in templates:
                 lines.extend(textwrap.wrap(template.format(**r), max(8, width), subsequent_indent='    '))
     shared = {r['uid']: r['detail'] for r in rows if r['app'] == 'Shared UID'}
