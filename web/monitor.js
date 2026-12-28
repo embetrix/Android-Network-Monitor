@@ -33,12 +33,13 @@ function canvasContext(canvas) {
   canvas.width = Math.round(w * ratio);
   canvas.height = Math.round(h * ratio);
   const ctx = canvas.getContext('2d');
-  ctx.scale(ratio, ratio);
+  ctx?.scale(ratio, ratio);
   return {ctx, w, h};
 }
 
 function meter(canvas, part, total, ticks, background) {
   const {ctx, w, h} = canvasContext(canvas);
+  if (!ctx) return;
   const step = w / ticks;
   for (let i = 0; i < ticks; i++) {
     const filled = total && i < Math.round(ticks * part / total);
@@ -49,6 +50,22 @@ function meter(canvas, part, total, ticks, background) {
 
 function drawMap() {
   if (!atlas) return;
+  try {
+    paintMap();
+  } catch {
+    disableMap();
+  }
+}
+
+function disableMap() {
+  atlas = null;
+  markers = [];
+  world.hidden = true;
+  byId('map-tip').hidden = true;
+  byId('map-error').hidden = false;
+}
+
+function paintMap() {
   const {ctx, w, h} = canvasContext(byId('world'));
   const scale = Math.min(w/362, (h-6)/142);
   const left = (w-360*scale)/2, top = (h-142*scale)/2;
@@ -112,7 +129,7 @@ function updateTip() {
   const country = hover;
   const group = places.get(country);
   const tip = byId('map-tip');
-  tip.hidden = !group;
+  tip.hidden = !atlas || !group;
   if (group) tip.textContent = country + ' · ' + group.count;
 }
 
@@ -132,12 +149,14 @@ world.onclick = event => {
   const marker = markerAt(event);
   if (marker) selectCountry(marker.country);
 };
-fetch('/world.json').then(response => response.json()).then(geometry => {
+fetch('/world.json').then(response => {
+  if (!response.ok) throw new Error('Map unavailable');
+  return response.json();
+}).then(geometry => {
+  if (!Array.isArray(geometry.land) || !geometry.centers) throw new Error('Invalid map');
   atlas = geometry;
   drawMap();
-}).catch(() => {
-  world.parentElement.textContent = 'Map unavailable';
-});
+}).catch(disableMap);
 
 function selectCountry(country) {
   selected = country === selected ? '' : country;

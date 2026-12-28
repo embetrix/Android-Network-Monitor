@@ -238,10 +238,14 @@ def terminal(monitor, recent):
 def serve(monitor, port, recent):
     # Only serve the dashboard assets. Never expose the working directory.
     assets = {}
+    web = Path(__file__).parent / 'web'
     for filename, mime in [('index.html', 'text/html'), ('style.css', 'text/css'),
-                           ('monitor.js', 'text/javascript'), ('world.json', 'application/json')]:
-        path = Path(__file__).parent / 'web' / filename
-        assets['/' if filename == 'index.html' else '/'+filename] = (mime, path.read_bytes())
+                           ('monitor.js', 'text/javascript')]:
+        assets['/' if filename == 'index.html' else '/'+filename] = (mime, (web / filename).read_bytes())
+    try:
+        assets['/world.json'] = ('application/json', (web / 'world.json').read_bytes())
+    except OSError as exc:
+        print(f'Map unavailable: {exc}', file=sys.stderr)
     for package, png in local_icons():
         assets[f'/icons/{package}.png'] = ('image/png', png)
     lock = threading.Lock()
