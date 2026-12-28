@@ -37,6 +37,8 @@ Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=g
 | `--update-icons` | Cache a fixed set of Google Play icons locally. Restart the dashboard to load them. |
 | `--update-apps` | Refresh local app names from F-Droid and Wikidata. |
 
-Reverse DNS sends public destination IPs to your system resolver by default. Hostnames may differ from visited sites. Socket sampling can miss short connections and requires Android to allow ADB access to the socket tables.
+Live monitoring reuses a USB shell and reads only on demand. Slower devices may sample less often. Short connections can still be missed. Android must allow ADB access to the socket tables.
+
+Reverse DNS sends public destination IPs to your system resolver by default. Hostnames may differ from visited sites.
 
 [MIT license](LICENSE) · © 2026 Ayoub Zaki <ayoub.zaki@embetrix.com> · [Third-party data](data/NOTICE.md)

@@ -5,6 +5,7 @@
 """Android Network Monitor reads socket tables over USB using ADB."""
 import argparse
 import collections
+from contextlib import closing
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
@@ -26,6 +27,10 @@ STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
           9:'Last ACK', 10:'Listening', 11:'Closing', 12:'SYN received'}
 TABLES = ('tcp', 'tcp6', 'udp', 'udp6')
 COMMAND = 'cat ' + ' '.join('/proc/net/' + name for name in TABLES)
+# One newline requests one complete sample. Waiting for input keeps a paused
+# dashboard idle and prevents a slow client from accumulating old samples.
+END_SAMPLE = b'__ANM_END__'
+POLL_COMMAND = f'while read -r tick; do {COMMAND} && echo {END_SAMPLE.decode()} || exit 1; done'
 WINDOW = 60
 ADB_TIMEOUT = 6
 DEFAULT_WEB_PORT = 8765
@@ -81,8 +86,11 @@ def parse(data):
         raise RuntimeError('Cannot read all four socket tables')
     return rows
 
+READ_ERRORS = (AdbError, EOFError, RuntimeError, OSError, ValueError)
+
+
 class Phone:
-    def __init__(self):
+    def __init__(self, persistent=True):
         client = AdbClient(host='127.0.0.1', port=5037, socket_timeout=ADB_TIMEOUT)
         # Ask the server to select exactly one USB transport, like adb -d.
         # Pin its serial across polls, even if a different device is plugged in.
@@ -94,6 +102,8 @@ class Phone:
             raise RuntimeError('No USB serial available. Connect and authorize one Android device.')
         self.device = client.device(serial=self.serial)
         self.model = self.shell('getprop ro.product.model')
+        self.persistent = persistent
+        self.stream = None
         self.apps = {}
         self.refresh = 0
 
@@ -104,14 +114,44 @@ class Phone:
         # Older devices only populate the combined output field.
         return (result.stdout or result.output).strip()
 
+    def close(self):
+        if self.stream is not None:
+            self.stream.close()
+            self.stream = None
+
+    def stream_sample(self):
+        if self.stream is None:
+            self.stream = self.device.shell(POLL_COMMAND, stream=True)
+            self.stream.conn.settimeout(ADB_TIMEOUT)
+        sock = self.stream.conn
+        sock.sendall(b'\n')
+        lines = []
+        with sock.makefile('rb') as reader:
+            for line in reader:
+                if line.endswith(b'\n') and line.rstrip(b'\r\n') == END_SAMPLE:
+                    return parse(b''.join(lines).decode('ascii'))
+                lines.append(line)
+        raise EOFError('ADB shell closed before completing the socket tables')
+
     def poll(self):
-        if time.monotonic() >= self.refresh:
-            self.apps = package_index(self.shell('pm list packages -U'))
-            self.refresh = time.monotonic() + 60
-        return self.apps, parse(self.shell(COMMAND))
-
-
-READ_ERRORS = (AdbError, EOFError, RuntimeError, OSError, ValueError)
+        opening = False
+        try:
+            if time.monotonic() >= self.refresh:
+                self.apps = package_index(self.shell('pm list packages -U'))
+                self.refresh = time.monotonic() + 60
+            if not self.persistent:
+                return self.apps, parse(self.shell(COMMAND))
+            opening = self.stream is None
+            return self.apps, self.stream_sample()
+        except READ_ERRORS:
+            self.close()
+            if not opening:
+                raise
+            # Only disable streaming if a fresh one-shot read succeeds.
+            # A disconnected device should try streaming again on reconnect.
+            rows = parse(self.shell(COMMAND))
+            self.persistent = False
+            return self.apps, rows
 
 
 @dataclass
@@ -364,14 +404,17 @@ def main():
             return update_apps()
         if args.mode == 'update-icons':
             return update_icons()
-        monitor = Monitor(Phone(), args.filter, args.dns)
-        if args.mode == 'web':
-            serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent)
-        elif args.mode == 'once' or not (sys.stdout.isatty() and sys.stdin.isatty()):
-            data = monitor.snapshot(wait=True)
-            print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
-        else:
-            terminal(monitor, args.recent)
+        once = args.mode == 'once' or (args.mode == 'terminal' and
+                                      not (sys.stdout.isatty() and sys.stdin.isatty()))
+        with closing(Phone(persistent=not once)) as phone:
+            monitor = Monitor(phone, args.filter, args.dns)
+            if once:
+                data = monitor.snapshot(wait=True)
+                print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
+            elif args.mode == 'web':
+                serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent)
+            else:
+                terminal(monitor, args.recent)
     except KeyboardInterrupt:
         return
     except READ_ERRORS as exc:

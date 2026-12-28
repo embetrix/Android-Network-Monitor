@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
+import io
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from adbutils import AdbError, AdbTimeout, ShellReturn
 
@@ -18,6 +19,7 @@ SOCKETS = (
     ' sl local_address rem_address\n'
     ' sl local_address remote_address\n'
 )
+FRAME = SOCKETS.encode() + monitor.END_SAMPLE + b'\n'
 
 
 class PhoneTests(unittest.TestCase):
@@ -30,6 +32,9 @@ class PhoneTests(unittest.TestCase):
         self.connection.read_string_block.return_value = 'usb-123'
         self.shell = self.client.device.return_value.shell2
         self.shell.side_effect = self.respond
+        self.open_stream = self.client.device.return_value.shell
+        self.stream = self.open_stream.return_value
+        self.stream.conn.makefile.side_effect = lambda mode: io.BytesIO(FRAME)
 
     @staticmethod
     def respond(command, **kwargs):
@@ -52,8 +57,56 @@ class PhoneTests(unittest.TestCase):
             clock.return_value = 160
             phone.poll()
         self.client.device.assert_called_once_with(serial='usb-123')
-        commands = [MODEL, PACKAGES, monitor.COMMAND, monitor.COMMAND, PACKAGES, monitor.COMMAND]
+        self.open_stream.assert_called_once_with(monitor.POLL_COMMAND, stream=True)
+        self.stream.conn.settimeout.assert_called_once_with(monitor.ADB_TIMEOUT)
+        self.assertEqual(self.stream.conn.sendall.call_args_list, [call(b'\n')]*3)
+        phone.close()
+        phone.close()
+        self.stream.close.assert_called_once_with()
+        commands = [MODEL, PACKAGES, PACKAGES]
         self.assertEqual(self.shell.call_args_list, [call(cmd, timeout=6, v2=True) for cmd in commands])
+
+    def test_once_reads_all_tables_without_opening_a_stream(self):
+        phone = monitor.Phone(persistent=False)
+        self.assertEqual(len(phone.poll()[1]), 1)
+        self.open_stream.assert_not_called()
+        self.shell.assert_called_with('cat /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6',
+                                     timeout=6, v2=True)
+
+    def test_stream_fallback_only_after_successful_one_shot(self):
+        phone = monitor.Phone()
+        self.open_stream.side_effect = AdbError('stream unsupported')
+        for _ in range(2):
+            self.assertEqual(len(phone.poll()[1]), 1)
+        self.open_stream.assert_called_once()
+        self.assertEqual(self.shell.call_args_list[-2:], [call(monitor.COMMAND, timeout=6, v2=True)]*2)
+
+    def test_disconnect_during_startup_retries_stream_after_reconnect(self):
+        phone = monitor.Phone()
+        self.stream.conn.makefile.side_effect = [io.BytesIO(FRAME[:-1]), io.BytesIO(FRAME)]
+        self.shell.side_effect = [self.respond(PACKAGES), AdbError('offline')]
+        with self.assertRaises(AdbError):
+            phone.poll()
+        self.stream.close.assert_called_once_with()
+        self.assertEqual(len(phone.poll()[1]), 1)
+        self.assertEqual(self.open_stream.call_count, 2)
+
+    def test_incomplete_stream_never_yields_partial_snapshot(self):
+        phone = monitor.Phone()
+        self.stream.conn.makefile.side_effect = [
+            io.BytesIO(FRAME.replace(b'\n', b'\r\n')),
+            io.BytesIO(SOCKETS.encode()),
+        ]
+        self.assertEqual(len(phone.poll()[1]), 1)
+        with self.assertRaises(EOFError):
+            phone.poll()
+        self.stream.close.assert_called_once_with()
+        self.assertIsNone(phone.stream)
+        replacement = Mock()
+        replacement.conn.makefile.return_value = io.BytesIO(FRAME)
+        self.open_stream.return_value = replacement
+        self.assertEqual(len(phone.poll()[1]), 1)
+        self.assertIs(phone.stream, replacement)
 
     def test_usb_selection_failure_never_falls_back_to_another_transport(self):
         for message in ('no devices found', 'more than one device', 'device unauthorized'):
@@ -87,10 +140,11 @@ class PhoneTests(unittest.TestCase):
         phone.poll()
         for error in (AdbTimeout('timeout'), AdbError('device offline'), EOFError('short read')):
             with self.subTest(error=error):
-                self.shell.side_effect = error
+                self.stream.conn.makefile.side_effect = error
                 with self.assertRaises(monitor.READ_ERRORS):
                     phone.poll()
-                self.shell.side_effect = self.respond
+                self.assertIsNone(phone.stream)
+                self.stream.conn.makefile.side_effect = lambda mode: io.BytesIO(FRAME)
                 self.assertEqual(len(phone.poll()[1]), 1)
         self.client.device.assert_called_once_with(serial='usb-123')
 

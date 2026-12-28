@@ -18,6 +18,7 @@ class MonitorTests(unittest.TestCase):
                     patch.object(monitor, 'serve') as serve, patch('sys.stdout', new_callable=io.StringIO):
                 monitor.main()
                 serve.assert_called_once_with(view.return_value, expected, False)
+                monitor.Phone.return_value.close.assert_called_once_with()
 
     def test_terminal_mode(self):
         with patch('sys.argv', ['monitor', '--terminal', '--recent']), \
@@ -39,6 +40,7 @@ class MonitorTests(unittest.TestCase):
                 })
                 monitor.main()
                 serve.assert_not_called()
+                phone.assert_called_once_with(persistent=False)
                 self.assertIn('China', output.getvalue())
                 self.assertIn('Local / special', output.getvalue())
                 self.assertNotIn('🇨🇳', output.getvalue())
