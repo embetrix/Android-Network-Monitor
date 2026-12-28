@@ -4,7 +4,7 @@
 
 Plug in over USB and watch where your apps connect in real time. Inspect TCP and connected UDP sockets by app, remote IP, port, hostname, network operator, ASN and estimated country. No root. Nothing to install on your phone.
 
-<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Android Network Monitor dashboard with sample connections and destination countries"></a>
+<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Fatbook has three simulated TCP connections to 175.45.177.42 on AS131279, with North Korea highlighted on the map"></a>
 
 ## Quick start
 
