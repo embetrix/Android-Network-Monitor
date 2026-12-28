@@ -313,7 +313,7 @@ def serve(monitor, port, recent, interval=DEFAULT_INTERVAL, auto_icons=True):
     assets = {}
     web = Path(__file__).parent / 'web'
     for filename, mime in [('index.html', 'text/html'), ('style.css', 'text/css'),
-                           ('monitor.js', 'text/javascript')]:
+                           ('monitor.js', 'text/javascript'), ('icon.svg', 'image/svg+xml')]:
         assets['/' if filename == 'index.html' else '/'+filename] = (mime, (web / filename).read_bytes())
     try:
         assets['/world.json'] = ('application/json', (web / 'world.json').read_bytes())

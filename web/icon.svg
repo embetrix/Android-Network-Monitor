@@ -1,0 +1,8 @@
+<!-- SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com> -->
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 36" width="42" height="42" fill="#ff622b">
+  <path d="M1 27h6L19 7h6M10 33h6l12-20h7M19 39h6l6-10h8" transform="translate(0 -5)" fill="none" stroke="#ff622b" stroke-width="4.3"/>
+  <circle cx="25" cy="2.5" r="2.5"/>
+  <circle cx="35" cy="8" r="3.5"/>
+  <circle cx="39" cy="24" r="3"/>
+</svg>
