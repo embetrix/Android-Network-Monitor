@@ -137,8 +137,9 @@ def wikidata_labels():
 
 def load_names():
     result = {}
-    paths = [ROOT / 'data' / f'apps-{source}.json' for source in SOURCES]
-    for path in [*paths, ROOT / 'app_names.json']:
+    data = ROOT / 'data'
+    paths = [data / f'apps-{source}.json' for source in SOURCES]
+    for path in [*paths, data / 'app_names.json']:
         if not path.exists():
             continue
         try:

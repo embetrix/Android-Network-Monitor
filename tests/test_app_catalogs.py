@@ -58,7 +58,8 @@ class CatalogTests(unittest.TestCase):
 
     @patch.object(catalogs, 'download')
     def test_parsing_and_priority(self, download):
-        manual = self.root / 'app_names.json'
+        manual = self.root / 'data' / 'app_names.json'
+        manual.parent.mkdir()
         manual.write_text('{"org.example": "Manual"}')
         container = io.BytesIO()
         with zipfile.ZipFile(container, 'w') as archive:
