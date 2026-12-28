@@ -382,6 +382,8 @@ function statusLabel(text) {
 }
 
 async function poll() {
+  const started = performance.now();
+  let delay = 1000;
   const controller = new AbortController();
   request = controller;
   try {
@@ -401,6 +403,9 @@ async function poll() {
     byId('error').hidden = true;
     statusLabel('Live');
     render();
+    // Measure start to start so ADB and rendering time do not add to the interval.
+    const interval = next.interval_ms ?? 1000;
+    delay = Math.max(0, Math.ceil(interval - (performance.now() - started)));
   } catch (e) {
     if (controller.signal.aborted) return;
     statusLabel('Offline');
@@ -411,7 +416,7 @@ async function poll() {
       render();
     }
   } finally {
-    if (!controller.signal.aborted) timer = setTimeout(poll, 1000);
+    if (!controller.signal.aborted) timer = setTimeout(poll, delay);
   }
 }
 

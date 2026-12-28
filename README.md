@@ -32,6 +32,7 @@ Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=g
 | `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). Try `-p 9000`. |
 | `--terminal` | Use the interactive terminal. Press **Space** to pause, **r** for recent connections or **q** to quit. |
 | `--once` | Print one snapshot and exit. |
+| `--interval SECONDS` | Set the target time between live samples (default `0.25`). Use `--interval 1` for one sample per second. |
 | `--filter TEXT` | Filter by app, package, address, hostname or country. |
 | `--no-dns` | Skip reverse DNS lookups. |
 | `--update-icons` | Cache a fixed set of Google Play icons locally. Restart the dashboard to load them. |

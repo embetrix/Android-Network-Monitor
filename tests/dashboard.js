@@ -9,7 +9,7 @@ const sample = {
   state: 'Established', active: true, first_seen: '12:00:00', seen: '12:01:00', duration: 60
 };
 const snapshot = {
-  model: 'Test', time: '12:01:00', dns: true, recent: false,
+  model: 'Test', time: '12:01:00', dns: true, recent: false, interval_ms: 250,
   rows: [
     sample,
     {...sample, local_port: '45001', first_seen: '12:00:58', duration: 2},
@@ -18,8 +18,12 @@ const snapshot = {
     {...sample, local_port: '45002', active: false, state: 'Last seen', duration: 1}
   ]
 };
+let requests = 0;
 window.fetch = async path => {
-  if (path === '/snapshot') return {ok: true, json: async () => snapshot};
+  if (path === '/snapshot') {
+    requests++;
+    return {ok: true, json: async () => snapshot};
+  }
   if (innerWidth <= 1000) return {ok: false, status: 404};
   return {ok: true, json: async () => ({land: [], centers: {DE: [190, 30], CA: [75, 20]}})};
 };
@@ -72,5 +76,13 @@ window.addEventListener('load', () => {
   check(byId('count').textContent === '1' && !rows.querySelector('.sockets') &&
         rows.querySelector('.duration').textContent === '2s',
         'Filter individual ports before grouping');
-  document.title = 'Tests passed';
+  // Chrome advances virtual time while dumping this test page.
+  setTimeout(() => {
+    check(requests === 3, 'Expected initial snapshot and two 250 ms refreshes');
+    byId('pause').click();
+    setTimeout(() => {
+      check(requests === 3, 'Pause must stop sampling');
+      document.title = 'Tests passed';
+    }, 500);
+  }, 625);
 });

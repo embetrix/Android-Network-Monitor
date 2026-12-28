@@ -17,16 +17,31 @@ class MonitorTests(unittest.TestCase):
                     patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
                     patch.object(monitor, 'serve') as serve, patch('sys.stdout', new_callable=io.StringIO):
                 monitor.main()
-                serve.assert_called_once_with(view.return_value, expected, False)
+                serve.assert_called_once_with(view.return_value, expected, False, 0.25)
                 monitor.Phone.return_value.close.assert_called_once_with()
 
     def test_terminal_mode(self):
-        with patch('sys.argv', ['monitor', '--terminal', '--recent']), \
+        with patch('sys.argv', ['monitor', '--terminal', '--recent', '--interval', '0.5']), \
                 patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True), \
                 patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
                 patch.object(monitor, 'terminal') as terminal:
             monitor.main()
-            terminal.assert_called_once_with(view.return_value, True)
+            terminal.assert_called_once_with(view.return_value, True, 0.5)
+
+    def test_dashboard_interval(self):
+        with patch('sys.argv', ['monitor', '--interval', '1']), patch.object(monitor, 'Phone'), \
+                patch.object(monitor, 'Monitor') as view, patch.object(monitor, 'serve') as serve:
+            monitor.main()
+            serve.assert_called_once_with(view.return_value, 8765, False, 1)
+
+    def test_invalid_interval_fails_before_usb_access(self):
+        for value in ('0', '-1', 'nan', 'inf', '0.0001'):
+            with self.subTest(value=value), patch('sys.argv', ['monitor', '--interval', value]), \
+                    patch('sys.stderr', new_callable=io.StringIO), patch.object(monitor, 'Phone') as phone, \
+                    self.assertRaises(SystemExit) as error:
+                monitor.main()
+            self.assertEqual(error.exception.code, 2)
+            phone.assert_not_called()
 
     def test_once_and_redirected_terminal_print_plain_countries(self):
         for mode in ('--once', '--terminal'):

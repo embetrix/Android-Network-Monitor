@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import json
+import math
 from pathlib import Path
 import re
 import time
@@ -34,6 +35,7 @@ POLL_COMMAND = f'while read -r tick; do {COMMAND} && echo {END_SAMPLE.decode()} 
 WINDOW = 60
 ADB_TIMEOUT = 6
 DEFAULT_WEB_PORT = 8765
+DEFAULT_INTERVAL = 0.25
 SEARCH_FIELDS = ('app', 'package', 'detail', 'uid', 'protocol', 'ip', 'port',
                  'local_port', 'hostname', 'country', 'country_code', 'state')
 
@@ -251,7 +253,7 @@ def heading(data):
     return f"{data['model']}  |  {count} current  |  {data['time']}  |  {dns}  |  IP data by DB-IP.com"
 
 
-def terminal(monitor, recent):
+def terminal(monitor, recent, interval=DEFAULT_INTERVAL):
     import curses
 
     def draw(screen):
@@ -259,7 +261,6 @@ def terminal(monitor, recent):
             curses.curs_set(0)
         except curses.error:
             pass
-        screen.timeout(200)
         offset, deadline = 0, 0
         paused, history = False, recent
         data, error = None, ''
@@ -271,7 +272,7 @@ def terminal(monitor, recent):
                 except READ_ERRORS as exc:
                     data, error = None, str(exc)
                     monitor.history.clear()
-                deadline = start + (2 if error else 1)
+                deadline = start + (2 if error else interval)
             h, w = screen.getmaxyx()
             screen.erase()
             def put(y, line, style=0):
@@ -290,6 +291,8 @@ def terminal(monitor, recent):
             put(h-1, 'q quit   space pause/resume   ↑↓ scroll   r recent ' +
                 ('on' if history else 'off') + f'   {offset+1}–{min(offset+page,len(lines))}/{len(lines)}',
                 curses.A_REVERSE)
+            remaining = deadline - time.monotonic()
+            screen.timeout(200 if paused else max(1, math.ceil(1000 * min(remaining, 0.2))))
             key = screen.getch()
             if key in (ord('q'), ord('Q'), 27):
                 return
@@ -305,7 +308,7 @@ def terminal(monitor, recent):
     curses.wrapper(draw)
 
 
-def serve(monitor, port, recent):
+def serve(monitor, port, recent, interval=DEFAULT_INTERVAL):
     # Only serve the dashboard assets. Never expose the working directory.
     assets = {}
     web = Path(__file__).parent / 'web'
@@ -337,15 +340,18 @@ def serve(monitor, port, recent):
                     return
                 with lock:
                     if time.monotonic() >= expires:
-                        expires = time.monotonic() + 0.9
+                        # Share reads across tabs, allowing for browser timer jitter.
+                        expires = time.monotonic() + 0.9 * interval
                         try:
                             data = monitor.snapshot()
                             data['recent'] = recent
+                            data['interval_ms'] = round(interval * 1000)
                             for row in data['rows']:
                                 url = f"/icons/{row['package']}.png"
                                 if url in assets:
                                     row['icon'] = url
                         except READ_ERRORS:
+                            expires = time.monotonic() + 1
                             monitor.history.clear()
                             data = {'error': 'USB unavailable. Check the cable and ADB authorization.'}
                         cached = json.dumps(data).encode()
@@ -390,6 +396,8 @@ def main():
                       help='print one plain-text sample and exit')
     parser.add_argument('-p', '--port', type=int, metavar='PORT',
                         help=f'local dashboard port (default: {DEFAULT_WEB_PORT})')
+    parser.add_argument('--interval', type=float, metavar='SECONDS', default=DEFAULT_INTERVAL,
+                        help=f'target time between live samples (default: {DEFAULT_INTERVAL} seconds)')
     parser.add_argument('--filter', default='', metavar='TEXT', help='match app, package, UID or socket fields')
     parser.add_argument('--recent', action='store_true', help='include recently observed sockets for 60 seconds')
     parser.add_argument('--dns', action=argparse.BooleanOptionalAction, default=True,
@@ -399,6 +407,8 @@ def main():
         parser.error('--port is only available in web mode')
     if args.port is not None and not 1 <= args.port <= 65535:
         parser.error('--port must be between 1 and 65535')
+    if not 1 <= args.interval * 1000 <= 2**31 - 1:
+        parser.error('--interval must be between 0.001 and 2147483.647 seconds')
     try:
         if args.mode == 'update-apps':
             return update_apps()
@@ -412,9 +422,9 @@ def main():
                 data = monitor.snapshot(wait=True)
                 print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
             elif args.mode == 'web':
-                serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent)
+                serve(monitor, args.port or DEFAULT_WEB_PORT, args.recent, args.interval)
             else:
-                terminal(monitor, args.recent)
+                terminal(monitor, args.recent, args.interval)
     except KeyboardInterrupt:
         return
     except READ_ERRORS as exc:
