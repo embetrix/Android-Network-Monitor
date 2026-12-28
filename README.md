@@ -4,14 +4,17 @@ View Android TCP and connected UDP sockets over USB, with app names, remote IPs,
 
 ## Quick start
 
-Install Python 3.9+ and ADB. Enable **USB debugging**, connect one Android device and approve the prompt on the phone.
+Use Python 3.9+ and a local ADB server. Enable **USB debugging**, connect one Android device and approve the prompt on the phone.
 
 ```sh
-adb devices -l
+. ~/.venv/bin/activate
+python3 -m pip install -r requirements.txt
 python3 android_network_monitor.py
 ```
 
 Press **Space** to pause, **r** to toggle recent connections or **q** to quit.
+
+Run the offline tests with `python3 -m unittest discover -s tests`.
 
 | Option | Use |
 | --- | --- |

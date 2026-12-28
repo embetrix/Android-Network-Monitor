@@ -10,11 +10,12 @@ import ipaddress
 import json
 from pathlib import Path
 import re
-import subprocess
 import time
 import sys
 import threading
 import textwrap
+
+from adbutils import AdbClient, AdbError
 
 from app_catalogs import load_names, local_icons, update_apps, update_icons
 from destinations import Resolver, classify, country_label
@@ -25,6 +26,7 @@ STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
 TABLES = ('tcp', 'tcp6', 'udp', 'udp6')
 COMMAND = ' && '.join(f'echo {name} && cat /proc/net/{name}' for name in TABLES)
 WINDOW = 60
+ADB_TIMEOUT = 6
 
 def package_index(output):
     packages = collections.defaultdict(set)
@@ -43,12 +45,6 @@ def describe(packages, names):
         return name, package, package if name == '—' else f'{name}  ·  {package}'
     choices = [f'{names[p]}  ·  {p}' if p in names else p for p in packages]
     return 'Shared UID', f'{len(packages)} possible packages', '\n'.join(choices)
-
-def adb(*args):
-    result = subprocess.run(['adb', *args], capture_output=True, text=True, timeout=6)
-    if result.returncode:
-        raise RuntimeError(result.stderr.strip() or 'USB read failed')
-    return result.stdout.strip()
 
 def endpoint(value):
     addr, port = value.split(':')
@@ -84,13 +80,26 @@ def parse(data):
 
 class Phone:
     def __init__(self):
-        self.serial = adb('-d', 'get-serialno')
+        client = AdbClient(host='127.0.0.1', port=5037, socket_timeout=ADB_TIMEOUT)
+        # Ask the server to select exactly one USB transport, like adb -d.
+        # Pin its serial across polls, even if a different device is plugged in.
+        with client.make_connection() as connection:
+            connection.send_command('host-usb:get-serialno')
+            connection.check_okay()
+            self.serial = connection.read_string_block().strip()
+        if not self.serial or self.serial == 'unknown':
+            raise RuntimeError('No USB serial available. Connect and authorize one Android device.')
+        self.device = client.device(serial=self.serial)
         self.model = self.shell('getprop ro.product.model')
         self.apps = {}
         self.refresh = 0
 
     def shell(self, command):
-        return adb('-s', self.serial, 'shell', command)
+        result = self.device.shell2(command, timeout=ADB_TIMEOUT, v2=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or f'Android shell exited with status {result.returncode}')
+        # Older devices only populate the combined output field.
+        return (result.stdout or result.output).strip()
 
     def poll(self):
         if time.monotonic() >= self.refresh:
@@ -99,7 +108,7 @@ class Phone:
         return self.apps, parse(self.shell(COMMAND))
 
 
-READ_ERRORS = (RuntimeError, OSError, subprocess.SubprocessError, ValueError)
+READ_ERRORS = (AdbError, EOFError, RuntimeError, OSError, ValueError)
 
 
 class Monitor:
