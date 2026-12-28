@@ -8,7 +8,11 @@ Plug in over USB and watch where your apps connect in real time. Inspect TCP and
 
 ## Quick start
 
-Use Python 3.9+ and a local ADB server. Enable **USB debugging**, connect one Android device and approve the prompt on the phone.
+Your computer needs Python 3.9+ and a local ADB server.
+
+1. Enable [Developer options](https://developer.android.com/studio/debug/dev-options) on your phone. If the menu is hidden, find **Build number** in Settings and tap it seven times.
+2. Open **Developer options** and turn on **USB debugging**.
+3. Connect one unlocked phone via USB. When prompted, tap **Allow** to [authorize ADB access](https://developer.android.com/tools/adb#Enabling) for your trusted computer.
 
 ```sh
 . ~/.venv/bin/activate
