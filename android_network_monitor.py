@@ -229,7 +229,7 @@ def serve(monitor, port, recent):
     # Only serve the dashboard assets. Never expose the working directory.
     assets = {}
     for filename, mime in [('index.html', 'text/html'), ('style.css', 'text/css'),
-                           ('monitor.js', 'text/javascript')]:
+                           ('monitor.js', 'text/javascript'), ('world.json', 'application/json')]:
         path = Path(__file__).parent / 'web' / filename
         assets['/' if filename == 'index.html' else '/'+filename] = (mime, path.read_bytes())
     lock = threading.Lock()

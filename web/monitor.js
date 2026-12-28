@@ -3,8 +3,11 @@
 
 'use strict';
 const byId = id => document.getElementById(id);
-let data, paused = false, timer, request, copied;
 const elements = new Map();
+const places = new Map();
+const collator = new Intl.Collator(undefined, {numeric: true});
+let data, paused = false, timer, request, copied;
+let atlas, markers = [], hover = '', selected = '', sortKey, direction = 1;
 
 function element(tag, text, css) {
   const node = document.createElement(tag);
@@ -16,34 +19,217 @@ function element(tag, text, css) {
 async function copy(ip) {
   try {
     await navigator.clipboard.writeText(ip);
-    byId('hint').textContent = 'IP copied';
+    byId('toast').textContent = 'Copied ' + ip;
   } catch {
-    byId('hint').textContent = 'Select the IP and copy it manually';
+    byId('toast').textContent = 'Select the IP and copy it manually';
   }
   clearTimeout(copied);
-  copied = setTimeout(() => byId('hint').textContent = 'Click an IP address to copy it', 2200);
+  copied = setTimeout(() => byId('toast').textContent = '', 2000);
 }
+
+function canvasContext(canvas) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(w * ratio);
+  canvas.height = Math.round(h * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ratio, ratio);
+  return {ctx, w, h};
+}
+
+function meter(canvas, part, total, ticks, background) {
+  const {ctx, w, h} = canvasContext(canvas);
+  const step = w / ticks;
+  for (let i = 0; i < ticks; i++) {
+    const filled = total && i < Math.round(ticks * part / total);
+    ctx.fillStyle = filled ? '#ff713c' : background;
+    ctx.fillRect(i * step, 0, Math.max(1, step-2), h);
+  }
+}
+
+function drawMap() {
+  if (!atlas) return;
+  const {ctx, w, h} = canvasContext(byId('world'));
+  const scale = Math.min(w/362, (h-6)/142);
+  const left = (w-360*scale)/2, top = (h-142*scale)/2;
+  const dx = x => left + x*scale;
+  const dy = y => top + y*scale;
+  // Registration marks remain aligned to the map on every screen size.
+  ctx.fillStyle = '#424b48';
+  for (let x=0; x<=360; x+=30) {
+    for (let y=0; y<=140; y+=35) {
+      ctx.fillRect(dx(x)-2, dy(y), 5, 1);
+      ctx.fillRect(dx(x), dy(y)-2, 1, 5);
+    }
+  }
+  ctx.fillStyle = '#64716d';
+  const size = Math.max(1, scale*1.35);
+  atlas.land.forEach((runs, i) => {
+    for (let j=0; j<runs.length; j+=2) {
+      for (let x=runs[j]; x<runs[j+1]; x+=2) {
+        ctx.fillRect(dx(x)-size/2, dy(2*i)-size/2, size, size);
+      }
+    }
+  });
+  markers = [];
+  const focus = hover || selected;
+  const ordered = [...places].sort(([a],[b]) => Number(a === focus) - Number(b === focus));
+  for (const [country, group] of ordered) {
+    const point = atlas.centers[group.code];
+    if (!point) continue;
+    const x = dx(point[0]), y = dy(Math.min(140, point[1]));
+    const radius = 3 + Math.min(Math.sqrt(group.count), 4);
+    markers.push({x, y, country});
+    ctx.globalAlpha = !focus || country === focus ? 1 : .45;
+    const circle = r => {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI*2);
+    };
+    circle(radius+6);
+    ctx.fillStyle = '#ff702c38';
+    ctx.fill();
+    ctx.strokeStyle = '#ff773b';
+    ctx.lineWidth = country === focus ? 2 : 1;
+    ctx.stroke();
+    circle(radius);
+    ctx.fillStyle = '#ff672b';
+    ctx.fill();
+    circle(1.7);
+    ctx.fillStyle = '#fff6db';
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function highlight(country) {
+  if (hover === country) return;
+  hover = country;
+  updateTip();
+  drawMap();
+}
+
+function updateTip() {
+  const country = hover;
+  const group = places.get(country);
+  const tip = byId('map-tip');
+  tip.hidden = !group;
+  if (group) tip.textContent = country + ' · ' + group.count;
+}
+
+function markerAt(event) {
+  const distance = p => Math.hypot(p.x-event.offsetX, p.y-event.offsetY);
+  return markers.filter(p => distance(p) < 14).sort((a,b) => distance(a)-distance(b))[0];
+}
+
+const world = byId('world');
+world.onpointermove = event => {
+  const marker = markerAt(event);
+  world.classList.toggle('on-marker', !!marker);
+  highlight(marker?.country || '');
+};
+world.onpointerleave = () => highlight('');
+world.onclick = event => {
+  const marker = markerAt(event);
+  if (marker) selectCountry(marker.country);
+};
+fetch('/world.json').then(response => response.json()).then(geometry => {
+  atlas = geometry;
+  drawMap();
+}).catch(() => {
+  world.parentElement.textContent = 'Map unavailable';
+});
+
+function selectCountry(country) {
+  selected = country === selected ? '' : country;
+  byId('location-filter').hidden = !selected;
+  byId('clear-place').textContent = selected;
+  for (const [key, {button}] of places) button.setAttribute('aria-pressed', key === selected);
+  drawMap();
+  render();
+}
+
+function placeButton(country) {
+  const button = element('button', '', 'place');
+  button.type = 'button';
+  button.title = 'Filter by ' + country;
+  button.onclick = () => selectCountry(country);
+  button.onpointerenter = event => {
+    if (event.pointerType !== 'touch') highlight(country);
+  };
+  button.onpointerleave = () => highlight('');
+  button.append(element('span', country, 'name'), document.createElement('canvas'), element('b',''));
+  return button;
+}
+
+function overview() {
+  if (!data) return;
+  const active = data.rows.filter(r => r.active);
+  const tcp = active.filter(r => r.protocol === 'TCP').length;
+  const ipv4 = active.filter(r => !r.ip.includes(':')).length;
+  const count = active.length;
+  byId('total').textContent = count;
+  byId('total').classList.toggle('large-count', count >= 100);
+  byId('tcp').textContent = tcp;
+  byId('udp').textContent = count-tcp;
+  byId('ipv4').textContent = ipv4;
+  byId('ipv6').textContent = count-ipv4;
+  meter(byId('meter'), tcp, count, 42, count ? '#72d6bf' : '#3d4542');
+
+  const groups = new Map();
+  for (const row of active) {
+    const key = row.country;
+    if (!groups.has(key)) groups.set(key, {count:0, code:row.country_code});
+    groups.get(key).count++;
+  }
+  const list = byId('places');
+  byId('region-count').textContent = groups.size;
+  for (const [country, {button}] of places) {
+    if (!groups.has(country)) {
+      button.remove();
+      places.delete(country);
+    }
+  }
+  if (!groups.has(hover)) hover = '';
+  if (!count) list.textContent = 'No active destinations';
+  else if (!list.children.length) list.textContent = '';
+  const ranked = [...groups].sort((a,b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+  ranked.forEach(([country, group], i) => {
+    const button = places.get(country)?.button || placeButton(country);
+    group.button = button;
+    places.set(country, group);
+    if (list.children[i] !== button) list.insertBefore(button, list.children[i] || null);
+    button.setAttribute('aria-pressed', selected === country);
+    button.lastChild.textContent = group.count;
+    meter(button.querySelector('canvas'), group.count, ranked[0][1].count, 16, '#404845');
+  });
+  updateTip();
+  drawMap();
+}
+new ResizeObserver(overview).observe(document.querySelector('.instrument'));
 
 function makeRow(r) {
   const tr = document.createElement('tr');
-  const app = tr.insertCell();
+  const app = element('div', '', 'app');
+  tr.insertCell().append(app);
+  const identity = element('div', '', 'identity');
+  app.append(identity);
   if (r.app === 'Shared UID') {
     const details = document.createElement('details');
     details.append(element('summary', r.app + ' · ' + r.package), element('small', r.detail));
-    app.append(details);
+    identity.append(details);
   } else {
-    app.textContent = r.app === '—' ? r.package : r.app;
-    if (r.app !== '—') app.append(element('small', r.package));
+    identity.textContent = r.app === '—' ? r.package : r.app;
+    if (r.app !== '—') identity.append(element('small', r.package));
   }
   tr.insertCell().textContent = r.uid;
-  tr.insertCell().append(element('span', r.protocol, 'badge ' + r.protocol.toLowerCase()));
+  tr.insertCell().append(element('span', r.protocol, 'proto ' + r.protocol.toLowerCase()));
   const ip = element('button', r.ip, 'ip');
   ip.title = 'Copy IP address';
   ip.onclick = () => copy(r.ip);
   tr.insertCell().append(ip, element('small', '', 'hostname'));
   tr.insertCell().textContent = r.country;
   tr.insertCell().textContent = r.port;
-  tr.insertCell();
+  tr.insertCell().append(element('span', '', 'state'));
   tr.insertCell();
   return tr;
 }
@@ -53,25 +239,25 @@ function render() {
   const query = byId('query').value.trim().toLowerCase();
   const protocol = byId('protocol').value;
   const family = byId('family').value;
-  const active = data.rows.filter(r => r.active);
-  byId('total').textContent = active.length;
-  byId('tcp').textContent = active.filter(r => r.protocol === 'TCP').length;
-  byId('udp').textContent = active.filter(r => r.protocol === 'UDP').length;
-  byId('ipv4').textContent = active.filter(r => !r.ip.includes(':')).length;
-  byId('ipv6').textContent = active.filter(r => r.ip.includes(':')).length;
+  const rows = data.rows.filter(r => {
+    if (selected && r.country !== selected) return false;
+    if (!r.active && !byId('recent').checked) return false;
+    if (protocol && protocol !== r.protocol) return false;
+    if (family && (family === 'IPv6') !== r.ip.includes(':')) return false;
+    return !query || Object.values(r).join(' ').toLowerCase().includes(query);
+  });
+  if (sortKey) rows.sort((a,b) => direction * collator.compare(a[sortKey], b[sortKey]));
   const body = byId('rows');
   const keep = new Set();
-  for (const r of data.rows) {
-    if (!r.active && !byId('recent').checked) continue;
-    if (protocol && protocol !== r.protocol) continue;
-    if (family && (family === 'IPv6') !== r.ip.includes(':')) continue;
-    if (query && !Object.values(r).join(' ').toLowerCase().includes(query)) continue;
+  for (const r of rows) {
     let key = JSON.stringify([r.uid, r.detail, r.protocol, r.ip, r.port]);
     while (keep.has(key)) key += '+';
     const tr = elements.get(key) || makeRow(r);
     tr.className = r.active ? '' : 'old';
-    tr.querySelector('.hostname').textContent = data.dns ? r.hostname : '';
-    tr.cells[6].textContent = r.state;
+    tr.querySelector('.hostname').textContent = data.dns && r.hostname !== '—' ? r.hostname : '';
+    const state = tr.querySelector('.state');
+    state.textContent = r.state;
+    state.classList.toggle('open', ['Established','Connected'].includes(r.state));
     tr.cells[7].textContent = r.seen;
     if (body.children[keep.size] !== tr) body.insertBefore(tr, body.children[keep.size] || null);
     elements.set(key, tr);
@@ -83,14 +269,20 @@ function render() {
       elements.delete(key);
     }
   }
-  if (!keep.size) {
-    const cell = body.insertRow().insertCell();
-    cell.colSpan = 8;
-    cell.className = 'empty';
-    cell.textContent = 'No matching connections';
-    elements.set('empty', cell.parentNode);
-  }
-  byId('count').textContent = keep.size + (keep.size === 1 ? ' connection shown' : ' connections shown');
+  byId('empty').hidden = !!rows.length || !byId('error').hidden;
+  byId('count').textContent = rows.length;
+}
+
+for (const th of document.querySelectorAll('th[data-sort]')) {
+  const button = element('button', th.textContent);
+  th.replaceChildren(button);
+  button.onclick = () => {
+    direction = sortKey === th.dataset.sort ? -direction : 1;
+    sortKey = th.dataset.sort;
+    document.querySelector('th[aria-sort]')?.removeAttribute('aria-sort');
+    th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+    render();
+  };
 }
 
 function statusLabel(text) {
@@ -110,13 +302,14 @@ async function poll() {
     if (!data) byId('recent').checked = next.recent;
     data = next;
     byId('dns').textContent = data.dns
-      ? 'Reverse DNS is on. A server hostname may differ from the requested website.'
-      : 'Reverse DNS is off. Restart without --no-dns to resolve public IPs using your system DNS resolver.';
+      ? 'Reverse DNS on · Hostnames may differ from visited sites.'
+      : 'Reverse DNS off · Restart without --no-dns to resolve public IPs.';
     byId('model').textContent = data.model;
     byId('time').textContent = data.time;
     byId('pause').disabled = false;
     byId('error').hidden = true;
     statusLabel('Live');
+    overview();
     render();
   } catch (e) {
     if (controller.signal.aborted) return;
@@ -125,6 +318,7 @@ async function poll() {
     byId('error').textContent = e.message + ' Retrying…';
     if (data) {
       data.rows = [];
+      overview();
       render();
     }
   } finally {
@@ -134,7 +328,8 @@ async function poll() {
 
 byId('pause').onclick = () => {
   paused = !paused;
-  byId('pause').textContent = paused ? 'Resume' : 'Pause';
+  byId('pause').querySelector('span').textContent = paused ? 'Resume' : 'Pause';
+  byId('pause').classList.toggle('resume', paused);
   if (paused) {
     clearTimeout(timer);
     request.abort();
@@ -144,5 +339,16 @@ byId('pause').onclick = () => {
     poll();
   }
 };
+byId('clear-place').onclick = () => selectCountry('');
+byId('reset').onclick = () => {
+  for (const id of ['query', 'protocol', 'family']) byId(id).value = '';
+  selectCountry('');
+};
+document.addEventListener('keydown', event => {
+  if (event.key === '/' && !event.target.matches('input,select') && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    byId('query').focus();
+  }
+});
 for (const id of ['query', 'protocol', 'family', 'recent']) byId(id).oninput = render;
 poll();

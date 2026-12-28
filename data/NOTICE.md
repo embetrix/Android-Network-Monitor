@@ -19,3 +19,7 @@ Distributed under the [GNU Lesser General Public License, version 2.1](LGPL-2.1.
 ## Optional app names
 
 `--update-apps` downloads labels from the [F-Droid repository](https://f-droid.org/en/docs/All_our_APIs/) and [Wikidata](https://www.wikidata.org/wiki/Property:P3418). The generated caches stay local.
+
+## Destination map
+
+`web/world.json` contains a simplified dot grid and country label positions derived from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:50m countries and 1:10m map units. Markers represent countries at a small scale. They do not indicate server coordinates.
