@@ -16,7 +16,7 @@ Press **Space** to pause, **r** to toggle recent connections or **q** to quit.
 
 The dashboard counts matching sockets. Expand a grouped row to see local ports and individual times. Duration measures the time between the first and last samples of a socket. Grouped rows show the longest duration.
 
-Run the offline tests with `python3 -m unittest discover -s tests`.
+Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=google-chrome` to include dashboard tests.
 
 | Option | Use |
 | --- | --- |

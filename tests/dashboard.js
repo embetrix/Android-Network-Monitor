@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
+// SPDX-License-Identifier: MIT
+
+'use strict';
+const sample = {
+  app: 'Browser', package: 'org.browser', uid: '10001', detail: 'org.browser',
+  protocol: 'TCP', ip: '192.0.2.1', port: '443', local_port: '45000',
+  country: 'Germany', country_code: 'DE', hostname: 'server.example',
+  state: 'Established', active: true, first_seen: '12:00:00', seen: '12:01:00', duration: 60
+};
+const snapshot = {
+  model: 'Test', time: '12:01:00', dns: true, recent: false,
+  rows: [
+    sample,
+    {...sample, local_port: '45001', first_seen: '12:00:58', duration: 2},
+    {...sample, app: 'Chat', uid: '10002', ip: '2001:db8::1', port: '53',
+     protocol: 'UDP', state: 'Connected', country: 'Canada', country_code: 'CA', duration: 8},
+    {...sample, local_port: '45002', active: false, state: 'Last seen', duration: 1}
+  ]
+};
+window.fetch = async path => {
+  if (path === '/snapshot') return {ok: true, json: async () => snapshot};
+  if (innerWidth <= 1000) return {ok: false, status: 404};
+  return {ok: true, json: async () => ({land: [], centers: {DE: [190, 30], CA: [75, 20]}})};
+};
+
+window.addEventListener('load', () => {
+  function check(condition, message) {
+    if (!condition) {
+      document.title = message;
+      throw new Error(message);
+    }
+  }
+  function input(id, value) {
+    byId(id).value = value;
+    byId(id).dispatchEvent(new Event('input'));
+  }
+  const rows = byId('rows');
+  const mobile = innerWidth <= 1000;
+  check(byId('status').textContent === 'Live', 'Monitor should stay live');
+  check(byId('map-error').hidden !== mobile, 'Map fallback');
+  check(byId('total').textContent === '3' && rows.children.length === 2, 'Socket count before grouping');
+  const group = rows.querySelector('.sockets');
+  group.querySelector('summary').click();
+  check(group.open && group.innerText.includes('45000') && group.innerText.includes('45001'), 'Local ports');
+  check(rows.querySelector('.duration').textContent === '1m 0s', 'Longest duration');
+  check(!!byId('sort').offsetWidth === mobile, 'Mobile sort visibility');
+  byId('sort').value = 'duration';
+  byId('sort').dispatchEvent(new Event('change'));
+  check(rows.querySelector('.duration').textContent === '8s', 'Numeric duration sort');
+  byId('order').click();
+  check(rows.querySelector('.duration').textContent === '1m 0s' && group.open, 'Reverse sort preserves expansion');
+  document.querySelector('th[data-sort=port] button').click();
+  check(byId('sort').value === 'port' && rows.rows[0].cells[5].textContent === '53', 'Desktop sort sync');
+  byId('places').firstElementChild.click();
+  check(byId('total').textContent === '2' && byId('places').children.length === 1 &&
+        rows.children.length === 1, 'Country selection filters the entire view');
+  byId('clear-place').click();
+  input('query', 'chat');
+  check(byId('total').textContent === '1' && byId('tcp').textContent === '0' &&
+        byId('ipv6').textContent === '1' && byId('region-count').textContent === '1', 'Filtered overview');
+  if (!mobile) check(markers.length === 1 && markers[0].country === 'Canada', 'Filtered map');
+  input('query', 'true');
+  check(!rows.children.length && byId('total').textContent === '0', 'Exclude internal flags');
+  input('query', '');
+  input('family', 'IPv4');
+  input('protocol', 'TCP');
+  byId('recent').click();
+  check(byId('total').textContent === '3' && rows.children.length === 2 && rows.querySelector('.old'),
+        'Recent sockets remain separate');
+  input('query', '45001');
+  check(byId('count').textContent === '1' && !rows.querySelector('.sockets') &&
+        rows.querySelector('.duration').textContent === '2s',
+        'Filter individual ports before grouping');
+  document.title = 'Tests passed';
+});
