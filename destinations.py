@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
-"""Offline DB-IP country data and optional asynchronous system resolver lookups."""
+"""Offline DB-IP country and network data, plus optional reverse DNS."""
 from bisect import bisect_right
 from collections import OrderedDict
 from functools import lru_cache
@@ -16,9 +16,24 @@ import sys
 import threading
 import time
 
+import maxminddb
+
 
 COUNTRY_FILE = Path(__file__).parent / 'data' / 'dbip-country-lite.csv.gz'
+ASN_FILE = COUNTRY_FILE.with_name('dbip-asn-lite.mmdb')
 COUNTRY_NAMES = json.loads(COUNTRY_FILE.with_name('countries.json').read_text(encoding='utf-8'))
+
+# Keep the database organization alongside the shorter dashboard label.
+NETWORK_NAMES = {
+    'Google LLC': 'Google',
+    'Facebook, Inc.': 'Meta',
+    'Facebook Inc': 'Meta',
+    'Cloudflare, Inc.': 'Cloudflare',
+    'Alibaba (US) Technology Co., Ltd.': 'Alibaba Cloud',
+    'Alibaba Cloud (Singapore) Private Limited': 'Alibaba Cloud',
+    'Hangzhou Alibaba Advertising Co.,Ltd.': 'Alibaba',
+    'Microsoft Corporation': 'Microsoft',
+}
 
 
 @lru_cache(maxsize=256)
@@ -76,6 +91,37 @@ def classify(ip):
         return 'Local / special', False
     table = countries()
     return (table.lookup(addr) if table else 'Unavailable'), True
+
+
+@lru_cache(maxsize=1)
+def asn_database():
+    try:
+        return maxminddb.open_database(str(ASN_FILE))
+    except (OSError, ValueError, maxminddb.InvalidDatabaseError) as exc:
+        print(f'ASN data unavailable: {exc}', file=sys.stderr)
+        return None
+
+
+@lru_cache(maxsize=4096)
+def network_info(ip):
+    """Return ASN, registered organization and display name for a public IP."""
+    if not classify(ip)[1]:
+        return '', '', ''
+    db = asn_database()
+    if db is None:
+        return '', '', 'Unavailable'
+    try:
+        record = db.get(ip)
+    except (OSError, ValueError, maxminddb.InvalidDatabaseError):
+        return '', '', 'Unavailable'
+    if not record:
+        return '', '', 'Unknown'
+    number = record.get('autonomous_system_number')
+    org = record.get('autonomous_system_organization') or ''
+    name = NETWORK_NAMES.get(org, org)
+    if number in (16509, 14618) and org == 'Amazon.com, Inc.':
+        name = 'AWS'
+    return f'AS{number}' if number else '', org, name or 'Unknown'
 
 
 def reverse_dns(ip):

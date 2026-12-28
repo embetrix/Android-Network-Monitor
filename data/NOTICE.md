@@ -4,7 +4,10 @@ The following data sources retain their own licenses.
 
 ## IP addresses
 
-IP geolocation by [DB-IP](https://db-ip.com/). `dbip-country-lite.csv.gz` is the unmodified December 2026 [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) CSV, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+IP geolocation and ASN data by [DB-IP](https://db-ip.com/). Both databases are unmodified December 2026 releases under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+- `dbip-country-lite.csv.gz` contains [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) in CSV format.
+- `dbip-asn-lite.mmdb` contains [IP to ASN Lite](https://db-ip.com/db/download/ip-to-asn-lite) in MaxMind DB format. The monitor supplies short display names for some organizations.
 
 ## Country names
 
