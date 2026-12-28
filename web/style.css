@@ -23,7 +23,6 @@ button:disabled {opacity:.55;cursor:default}
 header,.device,.tools,h1,.toolbar,.options,.toggle,.search,footer {display:flex;align-items:center}
 header {min-height:84px;gap:24px}
 h1 {gap:12px;font-size:20px}
-h1 svg {fill:var(--accent);color:var(--accent);width:38px}
 .device {gap:7px;border-left:1px solid #caccc5;padding-left:23px}
 .usb {font-size:13px;color:var(--muted);margin-left:2px}
 .tools {gap:17px;margin-left:auto}
@@ -214,7 +213,7 @@ footer a {color:inherit}
 @media(max-width:760px) {
   header {display:grid;grid-template-columns:1fr auto;padding:16px 0;gap:12px}
   h1 {grid-column:1/-1}
-  h1 svg {width:31px;height:28px}
+  h1 img {width:31px;height:28px}
   .device {border:0;padding:0;gap:6px;min-width:0}
   .device svg {width:13px;flex-shrink:0}
   #model {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
