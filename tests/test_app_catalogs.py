@@ -12,8 +12,8 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-import android_network_monitor as monitor
-import app_catalogs as catalogs
+from importlib.resources import files
+from android_network_monitor import cli as monitor, app_catalogs as catalogs
 
 
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
@@ -81,7 +81,7 @@ class CatalogTests(unittest.TestCase):
 
     @patch.object(catalogs, 'download', return_value=PNG)
     def test_shipped_icons_have_labels_and_supported_sources(self, download):
-        shipped = Path(__file__).resolve().parents[1] / 'data'
+        shipped = files('android_network_monitor') / 'data'
         data = self.root / 'data'
         data.mkdir()
         for name in ('icon_sources.json', 'app_names.json'):

@@ -7,7 +7,7 @@ from unittest.mock import Mock, call, patch
 
 from adbutils import AdbError, AdbTimeout, ShellReturn
 
-import android_network_monitor as monitor
+from android_network_monitor import adb as monitor
 
 
 MODEL = 'getprop ro.product.model'

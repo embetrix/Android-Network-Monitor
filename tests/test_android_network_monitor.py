@@ -5,8 +5,7 @@ import io
 import unittest
 from unittest.mock import Mock, patch
 
-import android_network_monitor as monitor
-import destinations
+from android_network_monitor import adb, cli, destinations, monitor, sockets, terminal
 
 
 class MonitorTests(unittest.TestCase):
@@ -14,32 +13,32 @@ class MonitorTests(unittest.TestCase):
         for args, expected in [([], 8765), (['--web'], 8765), (['--port', '9000'], 9000),
                                (['-p', '8080'], 8080), (['--web', '-p', '9000'], 9000)]:
             with self.subTest(args=args), patch('sys.argv', ['monitor', *args]), \
-                    patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
-                    patch.object(monitor, 'serve') as serve, patch('sys.stdout', new_callable=io.StringIO):
-                monitor.main()
+                    patch.object(cli, 'Phone'), patch.object(cli, 'Monitor') as view, \
+                    patch.object(cli, 'serve') as serve, patch('sys.stdout', new_callable=io.StringIO):
+                cli.main()
                 serve.assert_called_once_with(view.return_value, expected, False, 0.25, auto_icons=True)
-                monitor.Phone.return_value.close.assert_called_once_with()
+                cli.Phone.return_value.close.assert_called_once_with()
 
     def test_terminal_mode(self):
         with patch('sys.argv', ['monitor', '--terminal', '--recent', '--interval', '0.5']), \
                 patch('sys.stdin.isatty', return_value=True), patch('sys.stdout.isatty', return_value=True), \
-                patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
-                patch.object(monitor, 'terminal') as terminal:
-            monitor.main()
+                patch.object(cli, 'Phone'), patch.object(cli, 'Monitor') as view, \
+                patch.object(cli, 'terminal') as terminal:
+            cli.main()
             terminal.assert_called_once_with(view.return_value, True, 0.5)
 
     def test_dashboard_interval(self):
-        with patch('sys.argv', ['monitor', '--interval', '1', '--no-icon-downloads']), patch.object(monitor, 'Phone'), \
-                patch.object(monitor, 'Monitor') as view, patch.object(monitor, 'serve') as serve:
-            monitor.main()
+        with patch('sys.argv', ['monitor', '--interval', '1', '--no-icon-downloads']), patch.object(cli, 'Phone'), \
+                patch.object(cli, 'Monitor') as view, patch.object(cli, 'serve') as serve:
+            cli.main()
             serve.assert_called_once_with(view.return_value, 8765, False, 1, auto_icons=False)
 
     def test_invalid_interval_fails_before_usb_access(self):
         for value in ('0', '-1', 'nan', 'inf', '0.0001'):
             with self.subTest(value=value), patch('sys.argv', ['monitor', '--interval', value]), \
-                    patch('sys.stderr', new_callable=io.StringIO), patch.object(monitor, 'Phone') as phone, \
+                    patch('sys.stderr', new_callable=io.StringIO), patch.object(cli, 'Phone') as phone, \
                     self.assertRaises(SystemExit) as error:
-                monitor.main()
+                cli.main()
             self.assertEqual(error.exception.code, 2)
             phone.assert_not_called()
 
@@ -47,13 +46,13 @@ class MonitorTests(unittest.TestCase):
         for mode in ('--once', '--terminal'):
             with self.subTest(mode=mode), patch('sys.argv', ['monitor', mode, '--no-dns']), \
                     patch('sys.stdout', new_callable=io.StringIO) as output, \
-                    patch.object(monitor, 'Phone') as phone, patch.object(monitor, 'serve') as serve:
+                    patch.object(cli, 'Phone') as phone, patch.object(cli, 'serve') as serve:
                 phone.return_value.model = 'Test'
                 phone.return_value.poll.return_value = ({}, {
                     ('42', 'TCP', '1.0.1.0', 443, 'local', '1'): 'Established',
                     ('42', 'UDP', '192.168.1.1', 53, 'local', '2'): 'Connected',
                 }, {})
-                monitor.main()
+                cli.main()
                 serve.assert_not_called()
                 phone.assert_called_once_with(persistent=False)
                 self.assertIn('China', output.getvalue())
@@ -64,18 +63,18 @@ class MonitorTests(unittest.TestCase):
         for args in (['-p', '0'], ['--web', '--port', '65536'], ['--terminal', '-p', '9000'],
                      ['--once', '-p', '9000'], ['--update-icons', '--port', '9000']):
             with self.subTest(args=args), patch('sys.argv', ['monitor', *args]), \
-                    patch('sys.stderr', new_callable=io.StringIO), patch.object(monitor, 'Phone') as phone, \
+                    patch('sys.stderr', new_callable=io.StringIO), patch.object(cli, 'Phone') as phone, \
                     self.assertRaises(SystemExit) as error:
-                monitor.main()
+                cli.main()
             self.assertEqual(error.exception.code, 2)
             phone.assert_not_called()
 
     def test_dns_command_line(self):
         for args, enabled in [([], True), (['--dns'], True), (['--no-dns'], False)]:
             with self.subTest(args=args), patch('sys.argv', ['monitor', '--web', *args]), \
-                    patch.object(monitor, 'Phone'), patch.object(monitor, 'Monitor') as view, \
-                    patch.object(monitor, 'serve'):
-                monitor.main()
+                    patch.object(cli, 'Phone'), patch.object(cli, 'Monitor') as view, \
+                    patch.object(cli, 'serve'):
+                cli.main()
                 self.assertIs(view.call_args.args[2], enabled)
 
     def test_flag_and_country_name(self):
@@ -87,7 +86,7 @@ class MonitorTests(unittest.TestCase):
         data = monitor.Monitor(phone, 'CN', dns=False).snapshot()
         self.assertEqual(data['rows'][0]['country'], '🇨🇳 China')
         for width in (80, 250):
-            output = '\n'.join(monitor.text_lines(data, False, width))
+            output = '\n'.join(terminal.text_lines(data, False, width))
             self.assertIn('China', output)
             self.assertNotIn('🇨🇳', output)
             self.assertNotIn('CN', output)
@@ -107,7 +106,7 @@ class MonitorTests(unittest.TestCase):
         phone = Mock(model='Test')
         phone.poll.return_value = ({}, {('42', 'TCP', '192.168.1.1', 443, 'local', '1'): 'Established'}, {})
         data = monitor.Monitor(phone, dns=False).snapshot()
-        header, row = monitor.text_lines(data, False, 300)
+        header, row = terminal.text_lines(data, False, 300)
         for field in ('PACKAGE', 'LOCAL PORT', 'NETWORK', 'ASN'):
             self.assertEqual(row[header.index(field):].split()[0], 'NA')
 
@@ -141,7 +140,7 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(destinations.network_info('8.8.8.8'), ('', '', 'Unavailable'))
             self.assertEqual(destinations.classify('8.8.8.8'), ('US', True))
 
-    @patch('destinations.socket.gethostbyaddr')
+    @patch('android_network_monitor.destinations.socket.gethostbyaddr')
     def test_network_filter_and_console_without_dns(self, resolve):
         phone = Mock(model='Test')
         sockets = {('42', 'TCP', ip, 443, 'local', '1'): 'Established'
@@ -151,12 +150,12 @@ class MonitorTests(unittest.TestCase):
             data = monitor.Monitor(phone, query, dns=False).snapshot()
             self.assertEqual([r['ip'] for r in data['rows']], ['52.95.110.1'])
             for width in (79, 300):
-                text = '\n'.join(monitor.text_lines(data, False, width))
+                text = '\n'.join(terminal.text_lines(data, False, width))
                 self.assertIn('AWS (Amazon.com, Inc.)', text)
                 self.assertIn('AS16509', text)
         resolve.assert_not_called()
 
-    @patch('destinations.socket.gethostbyaddr')
+    @patch('android_network_monitor.destinations.socket.gethostbyaddr')
     def test_dns_default_opt_out_and_cache(self, resolve):
         phone = Mock(model='Test')
         sockets = {('42', 'TCP', ip, 443, 'local', '1'): 'Established'
@@ -171,13 +170,13 @@ class MonitorTests(unittest.TestCase):
         for width in (80, 250):
             data = view.snapshot(wait=True)
             self.assertEqual(len(data['rows']), 1)
-            text = '\n'.join(monitor.text_lines(data, False, width))
+            text = '\n'.join(terminal.text_lines(data, False, width))
             self.assertIn('server.example', text)
             self.assertIn('Australia', text)
             self.assertNotIn('🇦🇺', text)
         resolve.assert_called_once_with('1.0.0.1')
 
-    @patch('destinations.socket.gethostbyaddr')
+    @patch('android_network_monitor.destinations.socket.gethostbyaddr')
     def test_missing_or_invalid_ptr(self, resolve):
         resolve.side_effect = [OSError(), ('bad\x1b[2J', [], [])]
         for _ in range(2):
@@ -188,23 +187,23 @@ class MonitorTests(unittest.TestCase):
                                ('0000000000000000FFFF0000016433C6', '198.51.100.1'),
                                ('B80D0120000000000000000001000000', '2001:db8::1')]:
             with self.subTest(addr=addr):
-                ip, port = monitor.endpoint(addr + ':01BB')
+                ip, port = sockets.endpoint(addr + ':01BB')
                 self.assertEqual((str(ip), port), (expected, 443))
 
     def test_socket_selection(self):
-        data = ' sl local_address remote_address\n' * len(monitor.TABLES)
+        data = ' sl local_address remote_address\n' * len(sockets.TABLES)
         for ip, state in [('00000000', '07'), ('0100007F', '01'), ('016433C6', '01')]:
             data += f'0: 00000000:2000 {ip}:01BB {state} 0 0 0 123 0 456\n'
-        rows = monitor.parse(data)
+        rows = sockets.parse(data)
         self.assertEqual(len(rows), 1)
         self.assertEqual(next(iter(rows))[:4], ('123', 'UDP', '198.51.100.1', 443))
         with self.assertRaises(RuntimeError):
-            monitor.parse(' sl local_address remote_address\n')
+            sockets.parse(' sl local_address remote_address\n')
         with self.assertRaises(RuntimeError):
-            monitor.parse(data + ' sl local_address remote_address\n')
+            sockets.parse(data + ' sl local_address remote_address\n')
 
     def test_package_index(self):
-        apps = monitor.package_index('package:x uid:1,2\npackage:y uid:2\npackage:y uid:2')
+        apps = adb.package_index('package:x uid:1,2\npackage:y uid:2\npackage:y uid:2')
         self.assertEqual(apps, {'1': ('x',), '2': ('x', 'y')})
         self.assertEqual(monitor.describe(apps['1'], {})[1], 'x')
         self.assertEqual(monitor.describe((), {})[0], 'Unmapped UID')
@@ -233,7 +232,7 @@ class MonitorTests(unittest.TestCase):
                          ('23:59:58', '00:00:02', 4))
         self.assertEqual([r['local_port'] for r in expired['rows']], ['49153'])
         for width in (79, 250):
-            output = '\n'.join(monitor.text_lines(one, True, width))
+            output = '\n'.join(terminal.text_lines(one, True, width))
             for value in ('49152', '49153', '23:59:58', 'Last seen 00:00:02', '0:00:04'):
                 self.assertIn(value, output)
 
@@ -260,13 +259,13 @@ class MonitorTests(unittest.TestCase):
             current = view.snapshot()
             self.assertEqual(current['rows'][0]['app'], 'Shared UID')
             for width in (80, 200):
-                output = '\n'.join(monitor.text_lines(current, False, width))
+                output = '\n'.join(terminal.text_lines(current, False, width))
                 self.assertIn('Example', output)
                 self.assertIn('two', output)
             past = view.snapshot()
             self.assertFalse(past['rows'][0]['active'])
-            self.assertEqual(monitor.text_lines(past, False, 80), ['No matching connections.'])
-            self.assertIn('Last seen', '\n'.join(monitor.text_lines(past, True, 80)))
+            self.assertEqual(terminal.text_lines(past, False, 80), ['No matching connections.'])
+            self.assertIn('Last seen', '\n'.join(terminal.text_lines(past, True, 80)))
             self.assertEqual(view.snapshot()['rows'], [])
 
 

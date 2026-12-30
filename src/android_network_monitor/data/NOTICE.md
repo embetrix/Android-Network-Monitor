@@ -33,6 +33,6 @@ The dashboard checks the local cache first. For a missing icon, it requests the 
 
 Use `--no-icon-downloads` for cached icons only. To preload the same full catalog on any machine, run `--update-icons` before starting the dashboard. This separate command never queries the phone.
 
-Downloads stay in the local, Git-ignored `data/icons/` cache. Keep this directory out of releases. Its filenames can reveal apps installed on a device.
+Downloads stay in the user cache, normally `~/.cache/android-network-monitor/icons/`. Keep this directory out of releases. Its filenames can reveal apps installed on a device.
 
-The dashboard and its [screenshot](../img/dashboard.png) use app icons to identify apps. Rights in third-party artwork and trademarks remain with their respective owners. The project's MIT license grants no rights to those icons or marks. Check each owner's terms before redistributing artwork.
+The dashboard and its [screenshot](../../../img/dashboard.png) use app icons to identify apps. Rights in third-party artwork and trademarks remain with their respective owners. The project's MIT license grants no rights to those icons or marks. Check each owner's terms before redistributing artwork.

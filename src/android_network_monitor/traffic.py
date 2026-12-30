@@ -2,7 +2,13 @@
 # SPDX-License-Identifier: MIT
 
 """Measure host-independent phone traffic from Android interface byte counters."""
+
+from __future__ import annotations
+
 import re
+from typing import Any, Optional
+
+Counters = dict[tuple[str, str], tuple[int, int]]
 
 
 # Select data interfaces, excluding e.g. loopback, VPN, IPsec, CLAT and modem parents.
@@ -12,7 +18,7 @@ INTERFACES = {
 }
 
 
-def parse_counters(text):
+def parse_counters(text: str) -> Counters:
     """Read RX and TX bytes (fields 1 and 9) per interface from /proc/net/dev."""
     counters = {}
     for line in text.splitlines():
@@ -31,16 +37,17 @@ def parse_counters(text):
 class Traffic:
     """Subtract counters before grouping so interface changes cannot create spikes."""
 
-    def __init__(self, interval):
+    def __init__(self, interval: float) -> None:
         self.max_gap = max(2, 3 * interval)
         self.totals = {}
         self.reset_baseline()
 
-    def reset_baseline(self):
+    def reset_baseline(self) -> None:
         self.previous = {}
         self.time = None
 
-    def update(self, counters, now):
+    def update(self, counters: Counters, now: float) -> dict[str, Any]:
+        """Calculate rates from elapsed time and accumulate only observed deltas."""
         elapsed = now - self.time if self.time is not None else 0
         changes = {}
         for key, (rx, tx) in counters.items():
@@ -57,14 +64,18 @@ class Traffic:
         self.previous, self.time = counters, now
 
         available = {group for group, name in counters}
-        result = {'time': now}
+        result: dict[str, Any] = {'time': now}
         for group, totals in self.totals.items():
             rx, tx = changes.get(group, (0, 0))
             totals[0] += rx
             totals[1] += tx
-            result[group] = dict(available=group in available, received=totals[0], sent=totals[1],
-                                 down=rx / elapsed if group in changes else None,
-                                 up=tx / elapsed if group in changes else None)
+            result[group] = dict(
+                available=group in available,
+                received=totals[0],
+                sent=totals[1],
+                down=rx / elapsed if group in changes else None,
+                up=tx / elapsed if group in changes else None,
+            )
         if self.totals:
             result['all'] = {
                 'available': bool(counters),
@@ -76,7 +87,7 @@ class Traffic:
         return result
 
 
-def amount(value):
+def amount(value: Optional[float]) -> str:
     if value is None:
         return 'NA'
     for unit in ('KB', 'MB', 'GB', 'TB'):
@@ -86,9 +97,11 @@ def amount(value):
     return f'{value:.2f} {unit}'
 
 
-def traffic_line(traffic):
+def traffic_line(traffic: dict[str, Any]) -> str:
     stats = traffic.get('all')
     if not stats or stats['down'] is None:
         return 'Phone traffic  |  NA'
-    return (f"↓ {amount(stats['down'])}/s  ↑ {amount(stats['up'])}/s  |  "
-            f"Session ↓ {amount(stats['received'])}  ↑ {amount(stats['sent'])}")
+    return (
+        f'↓ {amount(stats["down"])}/s  ↑ {amount(stats["up"])}/s  |  '
+        f'Session ↓ {amount(stats["received"])}  ↑ {amount(stats["sent"])}'
+    )

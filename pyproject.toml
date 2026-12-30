@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "android-network-monitor"
+version = "0.1.0"
+description = "Monitor Android sockets and network traffic over USB without root."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ayoub Zaki", email = "ayoub.zaki@embetrix.com" }]
+dependencies = [
+    "adbutils>=2.12.0,<3",
+    "maxminddb>=2.6,<4",
+]
+
+[project.scripts]
+android-network-monitor = "android_network_monitor.cli:main"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+android_network_monitor = [
+    "web/*.html", "web/*.css", "web/*.js", "web/*.svg", "web/world.json",
+    "data/app_names.json", "data/icon_sources.json", "data/countries.json",
+    "data/dbip-country-lite.csv.gz", "data/dbip-asn-lite.mmdb",
+    "data/NOTICE.md", "data/LGPL-2.1.txt",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py39"
+
+[tool.ruff.lint]
+extend-select = ["I"]
+
+[tool.ruff.format]
+quote-style = "single"

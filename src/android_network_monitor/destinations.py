@@ -2,26 +2,31 @@
 # SPDX-License-Identifier: MIT
 
 """Offline DB-IP country and network data, plus optional reverse DNS."""
-from bisect import bisect_right
-from collections import OrderedDict
-from functools import lru_cache
+
+from __future__ import annotations
+
 import gzip
 import ipaddress
 import json
-from pathlib import Path
 import queue
 import re
 import socket
 import sys
 import threading
 import time
+from bisect import bisect_right
+from collections import OrderedDict
+from functools import lru_cache
+from importlib.resources import as_file, files
+from pathlib import Path
+from typing import Optional, Union
 
 import maxminddb
 
-
-COUNTRY_FILE = Path(__file__).parent / 'data' / 'dbip-country-lite.csv.gz'
-ASN_FILE = COUNTRY_FILE.with_name('dbip-asn-lite.mmdb')
-COUNTRY_NAMES = json.loads(COUNTRY_FILE.with_name('countries.json').read_text(encoding='utf-8'))
+DATA = files(__package__) / 'data'
+COUNTRY_FILE = DATA / 'dbip-country-lite.csv.gz'
+ASN_FILE = DATA / 'dbip-asn-lite.mmdb'
+COUNTRY_NAMES = json.loads((DATA / 'countries.json').read_text(encoding='utf-8'))
 
 # Keep the database organization alongside the shorter dashboard label.
 NETWORK_NAMES = {
@@ -37,7 +42,7 @@ NETWORK_NAMES = {
 
 
 @lru_cache(maxsize=256)
-def country_label(code):
+def country_label(code: str) -> str:
     """Pair Unicode regional indicators only for known country codes."""
     if code not in COUNTRY_NAMES:
         return code
@@ -48,7 +53,7 @@ def country_label(code):
 class CountryTable:
     """Index sorted inclusive IP ranges as packed network-order bytes."""
 
-    def __init__(self, path):
+    def __init__(self, path: Path) -> None:
         self.ranges = {4: ([], [], bytearray()), 6: ([], [], bytearray())}
         with gzip.open(path, 'rb') as source:
             for line in source:
@@ -64,26 +69,28 @@ class CountryTable:
                 ends.append(end)
                 codes.extend(code)
 
-    def lookup(self, address):
+    def lookup(self, address: Union[ipaddress.IPv4Address, ipaddress.IPv6Address]) -> str:
         starts, ends, codes = self.ranges[address.version]
         index = bisect_right(starts, address.packed) - 1
         if index < 0 or address.packed > ends[index]:
             return 'Unknown'
-        code = codes[2*index:2*index+2].decode('ascii')
+        code = codes[2 * index : 2 * index + 2].decode('ascii')
         return 'Unknown' if code == 'ZZ' else code
 
 
 @lru_cache(maxsize=1)
-def countries():
+def countries() -> Optional[CountryTable]:
     try:
-        return CountryTable(COUNTRY_FILE)
+        with as_file(COUNTRY_FILE) as path:
+            return CountryTable(path)
     except (OSError, ValueError, EOFError) as exc:
         print(f'Country data unavailable: {exc}', file=sys.stderr)
         return None
 
 
 @lru_cache(maxsize=4096)
-def classify(ip):
+def classify(ip: str) -> tuple[str, bool]:
+    """Return a country or special address label and eligibility for public lookups."""
     addr = ipaddress.ip_address(ip)
     if addr.is_multicast:
         return 'Multicast', False
@@ -96,14 +103,15 @@ def classify(ip):
 @lru_cache(maxsize=1)
 def asn_database():
     try:
-        return maxminddb.open_database(str(ASN_FILE))
+        with as_file(ASN_FILE) as path:
+            return maxminddb.open_database(str(path))
     except (OSError, ValueError, maxminddb.InvalidDatabaseError) as exc:
         print(f'ASN data unavailable: {exc}', file=sys.stderr)
         return None
 
 
 @lru_cache(maxsize=4096)
-def network_info(ip):
+def network_info(ip: str) -> tuple[str, str, str]:
     """Return ASN, registered organization and display name for a public IP."""
     if not classify(ip)[1]:
         return '', '', ''
@@ -124,7 +132,7 @@ def network_info(ip):
     return f'AS{number}' if number else '', org, name or 'Unknown'
 
 
-def reverse_dns(ip):
+def reverse_dns(ip: str) -> str:
     try:
         name = socket.gethostbyaddr(ip)[0].rstrip('.').lower()
         if name != ip and re.fullmatch(r'[a-z0-9._-]{1,253}', name):
@@ -137,7 +145,7 @@ def reverse_dns(ip):
 class Resolver:
     """Bound pending work and keep slow DNS off the sampling and UI threads."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.results = OrderedDict()
         self.pending = set()
         self.ready = threading.Condition()
@@ -145,7 +153,7 @@ class Resolver:
         for _ in range(4):
             threading.Thread(target=self.worker, daemon=True).start()
 
-    def worker(self):
+    def worker(self) -> None:
         while True:
             ip = self.work.get()
             hostname = reverse_dns(ip)
@@ -156,7 +164,8 @@ class Resolver:
                 self.pending.remove(ip)
                 self.ready.notify_all()
 
-    def lookup(self, ips, wait=False):
+    def lookup(self, ips: set[str], wait: bool = False) -> dict[str, str]:
+        """Queue public addresses and optionally wait for the one-shot report."""
         result = {}
         with self.ready:
             for ip in ips:

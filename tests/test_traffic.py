@@ -4,8 +4,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-import android_network_monitor as monitor
-from traffic import Traffic, parse_counters, traffic_line
+from android_network_monitor import monitor
+from android_network_monitor.traffic import Traffic, parse_counters, traffic_line
 
 
 WIFI = ('wifi', 'wlan0')
