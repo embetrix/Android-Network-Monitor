@@ -38,13 +38,14 @@ time {color:var(--muted)}
 #error {margin-bottom:15px;color:#9e3216}
 
 /* Socket counts, map and destination list share the same live sample. */
-.instrument {
-  background:#1b201f;color:var(--paper);border-radius:11px;
+.instrument,.traffic {
+  background:#1b201f;color:var(--paper);
   display:grid;grid-template-columns:24% 50% 26%;align-items:center;
   padding:18px 0;overflow:hidden;
 }
-.instrument h2 {color:#c6ccc7;font-size:15px}
-.readout,.locations {padding:0 clamp(22px,2.4vw,40px);margin:14px 0}
+.instrument {border-radius:11px 11px 0 0}
+.instrument h2,.traffic h2 {color:#c6ccc7;font-size:15px}
+.readout,.locations,.rates,.totals {padding:0 clamp(22px,2.4vw,40px);margin:14px 0}
 .readout {border-right:1px solid #3b413f}
 .locations {position:relative;margin:0}
 .locations::before {content:"";position:absolute;inset:8px auto 8px 0;border-left:1px solid #3b413f}
@@ -72,6 +73,21 @@ time {color:var(--muted)}
 .place:hover,.place[aria-pressed=true] {color:#ff915d}
 .place:focus-visible {outline-offset:-2px}
 .none {color:#a7b2ac}
+
+/* Phone-wide traffic stays independent of the socket filters. */
+.traffic {border-top:1px solid #3b413f;border-radius:0 0 11px 11px}
+.rates,.totals {display:grid;gap:8px;margin:0}
+.traffic-head,.transfer {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.totals h2 {display:flex;align-items:center;min-height:26px}
+#interface {background:#292f2e;color:#f5f6f2;color-scheme:dark;min-height:26px;border:1px solid #48514e;border-radius:5px;font-size:12px;padding:2px 4px}
+.transfer {color:#c6ccc7}
+.transfer b {color:white;white-space:nowrap}
+.down::before,.up::before {display:inline-block;margin-right:6px;font-size:16px;line-height:1;font-weight:600;-webkit-text-stroke:.6px}
+.down::before {content:'↓';color:var(--teal)}
+.up::before {content:'↑';color:#ff804f}
+.trend {position:relative;margin:0 3%;height:90px;min-width:0}
+#traffic-chart {width:100%;height:100%;display:block;font:11px system-ui}
+#traffic-note {position:absolute;inset:0;display:grid;place-items:center;color:#c6ccc7;font-size:13px}
 
 /* Connection ledger */
 .toolbar {margin:31px 0 19px;gap:12px}
@@ -144,8 +160,8 @@ footer a {color:inherit}
 #toast:not(:empty) {position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 18px;background:var(--ink);color:white;border-radius:5px;z-index:2}
 @media(max-width:1250px) {
   body {width:95%}
-  .instrument {grid-template-columns:24% 48% 28%}
-  .readout,.locations {padding:0 20px}
+  .instrument,.traffic {grid-template-columns:24% 48% 28%}
+  .readout,.locations,.rates,.totals {padding:0 20px}
   th,td {padding-inline:6px}
   th button {font-size:12px}
   .app {gap:9px}
@@ -156,7 +172,14 @@ footer a {color:inherit}
   th:nth-child(8){width:10%}
   th:nth-child(9){width:9%}
 }
+@media(min-width:1001px) and (max-width:1150px) {
+  .rates {padding-right:8px}
+  .rates h2 {font-size:13px}
+}
 @media(max-width:1000px) {
+  .traffic {grid-template-columns:1fr 1fr;padding:14px 0;gap:10px 0}
+  .trend {grid-area:2/1/3/-1;margin:0 20px}
+  .totals {border-left:1px solid #3b413f}
   body {width:93%}
   header {gap:15px;min-height:75px}
   h1 {font-size:18px;gap:8px}
@@ -239,6 +262,18 @@ footer a {color:inherit}
   .app {font-size:15px}
 }
 @media(max-width:560px) {
+  .traffic {display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:12px 16px}
+  .rates,.totals {padding:0;border:0}
+  .rates {grid-template-columns:1fr 1fr}
+  .traffic-head {grid-column:1/-1}
+  .rates .transfer {display:grid;gap:2px}
+  .rates .transfer:last-child {justify-content:end;text-align:right}
+  .rates b {font-size:16px}
+  .trend {margin:0}
+  .totals {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .totals h2,.totals b {font-size:12px;min-height:0}
+  .totals span {font-size:0}
+  .totals .transfer {gap:0}
   .instrument {display:flex;flex-direction:column;align-items:stretch;padding:0}
   .map {min-height:0;aspect-ratio:2.55;margin:5px 12px 0}
   .readout {display:grid;grid-template-columns:auto 1fr auto;align-items:center;margin:14px 0 0;padding:0 16px;gap:7px 10px;border:0}

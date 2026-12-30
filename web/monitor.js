@@ -50,6 +50,101 @@ function meter(canvas, part, total, ticks, background) {
   }
 }
 
+// Keep all three series so changing the interface doesn't lose the last minute.
+const samples = [];
+function recordTraffic(sample) {
+  if (!sample) {
+    samples.length = 0;
+  } else {
+    const last = samples[samples.length - 1];
+    if (last && sample.time < last.time) samples.length = 0;
+    if (sample.time !== last?.time) samples.push(sample);
+    while (samples.length && samples[0].time < sample.time - 60) samples.shift();
+  }
+  drawTraffic();
+}
+
+function amount(bytes, rate = false) {
+  if (bytes == null) return 'NA';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1000, unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return value.toFixed(2) + ' ' + units[unit] + (rate ? '/s' : '');
+}
+
+function drawTraffic() {
+  const scope = byId('interface').value;
+  const latest = samples[samples.length - 1];
+  const stats = latest?.[scope];
+  for (const key of ['down', 'up', 'received', 'sent']) {
+    byId(key).textContent = amount(stats?.[key], key === 'down' || key === 'up');
+  }
+  const chart = byId('traffic-chart');
+  const {ctx, w, h} = canvasContext(chart);
+  const note = byId('traffic-note');
+  note.hidden = stats?.down != null;
+  if (!note.hidden) {
+    note.textContent = stats?.available ? 'Waiting for samples…' : 'Traffic unavailable';
+    return;
+  }
+  if (!ctx || !w || !h) return;
+  let peak = 1000;
+  for (const sample of samples) {
+    const point = sample[scope];
+    if (point) peak = Math.max(peak, point.down, point.up);
+  }
+  const step = 10 ** Math.floor(Math.log10(peak));
+  const ceiling = Math.ceil(peak / step) * step;
+  const top = 8, floor = h - 20;
+  const left = 72, right = w - 4;
+  ctx.font = getComputedStyle(chart).font;
+  ctx.fillStyle = '#b7c1bc';
+  ctx.fillText(amount(ceiling, true).replace('.00 ', ' '), 0, top + 4);
+  ctx.fillText('0', 0, floor + 3);
+  ctx.strokeStyle = '#3b4541';
+  ctx.beginPath();
+  for (const y of [top, (top+floor)/2, floor]) {
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+  }
+  for (let i=0; i<=4; i++) {
+    const x = left + (right-left)*i/4;
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, floor);
+    ctx.textAlign = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
+    if (w >= 355 || i%2 === 0) ctx.fillText(i === 4 ? 'Now' : '−' + (60-i*15) + 's', x, h-3);
+  }
+  ctx.stroke();
+  const maxGap = Math.max(2, 3 * (data.interval_ms ?? 1000) / 1000);
+  for (const [key, color] of [['down', '#72d6bf'], ['up', '#ff804f']]) {
+    let prev, x, y;
+    ctx.beginPath();
+    for (const sample of samples) {
+      const value = sample[scope]?.[key];
+      if (value == null) {
+        prev = null;
+        continue;
+      }
+      x = right - (right-left)*(latest.time-sample.time)/60;
+      y = floor - (floor-top)*value/ceiling;
+      if (prev && sample.time - prev.time <= maxGap) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+      prev = sample;
+    }
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, 2*Math.PI);
+    ctx.fill();
+  }
+}
+byId('interface').onchange = drawTraffic;
+new ResizeObserver(drawTraffic).observe(byId('traffic-chart'));
+
 function drawMap() {
   if (!atlas) return;
   try {
@@ -407,6 +502,7 @@ async function poll() {
     if (next.error) throw new Error(next.error);
     if (!data) byId('recent').checked = next.recent;
     data = next;
+    recordTraffic(next.traffic);
     byId('dns').textContent = data.dns
       ? 'Reverse DNS on · Hostnames may differ from visited sites.'
       : 'Reverse DNS off · Restart without --no-dns to resolve public IPs.';
@@ -421,6 +517,7 @@ async function poll() {
     delay = Math.max(0, Math.ceil(interval - (performance.now() - started)));
   } catch (e) {
     if (controller.signal.aborted) return;
+    recordTraffic(null);
     statusLabel('Offline');
     byId('error').hidden = false;
     byId('error').textContent = e.message + ' Retrying…';

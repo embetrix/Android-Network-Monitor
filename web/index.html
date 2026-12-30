@@ -51,6 +51,29 @@
       <div id="places" aria-label="Filter by estimated IP location"></div>
     </div>
   </section>
+  <section class="traffic" aria-label="Phone traffic across all apps">
+    <div class="rates">
+      <div class="traffic-head">
+        <h2>Phone traffic</h2>
+        <select id="interface" aria-label="Traffic network">
+          <option value="all">Wi-Fi + mobile</option>
+          <option value="wifi">Wi-Fi</option>
+          <option value="mobile">Mobile</option>
+        </select>
+      </div>
+      <div class="transfer"><span class="down">Download</span><b id="down">NA</b></div>
+      <div class="transfer"><span class="up">Upload</span><b id="up">NA</b></div>
+    </div>
+    <div class="trend">
+      <canvas id="traffic-chart" role="img" aria-label="Download and upload rates over the last 60 seconds"></canvas>
+      <span id="traffic-note">Waiting for samples…</span>
+    </div>
+    <div class="totals">
+      <h2>Session totals</h2>
+      <div class="transfer"><span class="down">Received</span><b id="received">NA</b></div>
+      <div class="transfer"><span class="up">Sent</span><b id="sent">NA</b></div>
+    </div>
+  </section>
   <section class="ledger" aria-labelledby="connections">
     <div class="toolbar">
       <div class="ledger-heading">
@@ -93,7 +116,7 @@
 </main>
 <footer>
   <span id="dns"></span>
-  <span>IP geolocation and ASN data by <a href="https://db-ip.com/" rel="noreferrer" target="_blank">DB-IP</a> · Sampled sockets only</span>
+  <span>IP geolocation and ASN data by <a href="https://db-ip.com/" rel="noreferrer" target="_blank">DB-IP</a></span>
 </footer>
 <div id="toast" role="status"></div>
 </body>

@@ -11,6 +11,12 @@ const sample = {
 };
 const snapshot = {
   model: 'Test', time: '12:01:00', dns: true, recent: false, interval_ms: 250,
+  traffic: {
+    time: 10,
+    all: {available: true, down: 1250000, up: 3000, received: 625000, sent: 1500},
+    wifi: {available: true, down: 1200000, up: 600, received: 600000, sent: 300},
+    mobile: {available: true, down: 50000, up: 2400, received: 25000, sent: 1200}
+  },
   rows: [
     sample,
     {...sample, local_port: '45001', first_seen: '12:00:58', duration: 2},
@@ -48,6 +54,15 @@ window.addEventListener('load', () => {
   check(logo.naturalWidth && document.querySelector('link[rel="icon"]')?.href === logo.src,
         'Tab icon matches the dashboard logo');
   check(byId('status').textContent === 'Live', 'Monitor should stay live');
+  check(byId('down').textContent === '1.25 MB/s' && byId('up').textContent === '3.00 KB/s' &&
+        byId('received').textContent === '625.00 KB' && byId('traffic-note').hidden, 'Combined traffic');
+  const networkChoice = byId('interface');
+  networkChoice.value = 'wifi';
+  networkChoice.dispatchEvent(new Event('change'));
+  check(byId('down').textContent === '1.20 MB/s' && byId('sent').textContent === '0.30 KB', 'Wi-Fi traffic');
+  networkChoice.value = 'mobile';
+  networkChoice.dispatchEvent(new Event('change'));
+  check(byId('down').textContent === '50.00 KB/s' && byId('sent').textContent === '1.20 KB', 'Mobile traffic');
   check(byId('map-error').hidden !== mobile, 'Map fallback');
   check(byId('total').textContent === '3' && rows.children.length === 2, 'Socket count before grouping');
   const ipv4 = byId('ipv4').getBoundingClientRect();
@@ -79,7 +94,7 @@ window.addEventListener('load', () => {
   check(document.documentElement.scrollWidth <= innerWidth, 'No horizontal overflow');
   byId('places').firstElementChild.click();
   check(byId('total').textContent === '2' && byId('places').children.length === 1 &&
-        rows.children.length === 1, 'Country selection filters the entire view');
+        rows.children.length === 1, 'Country selection filters sockets');
   byId('clear-place').click();
   for (const q of ['as16509', '16509', 'amazon.com', 'aws']) {
     input('query', q);
@@ -92,6 +107,7 @@ window.addEventListener('load', () => {
   if (!mobile) check(markers.length === 1 && markers[0].country === 'Canada', 'Filtered map');
   input('query', 'true');
   check(!rows.children.length && byId('total').textContent === '0', 'Exclude internal flags');
+  check(byId('up').textContent === '2.40 KB/s' && samples.length === 1, 'Socket filters leave traffic intact');
   input('query', '');
   input('family', 'IPv4');
   input('protocol', 'TCP');
@@ -103,6 +119,17 @@ window.addEventListener('load', () => {
   check(byId('count').textContent === '1' && !rows.querySelector('.sockets') &&
         rows.querySelector('.duration').textContent === '2s',
         'Filter individual ports before grouping');
+  recordTraffic(snapshot.traffic);
+  check(samples.length === 1, 'Ignore a cached sample');
+  for (const time of [70, 70.25]) recordTraffic({...snapshot.traffic, time});
+  check(samples.length === 2 && samples[0].time === 70, 'Only retain the last minute');
+  networkChoice.value = 'all';
+  networkChoice.dispatchEvent(new Event('change'));
+  check(samples.length === 2 && byId('up').textContent === '3.00 KB/s', 'Keep history on network change');
+  recordTraffic({time: 71});
+  check(!byId('traffic-note').hidden && byId('down').textContent === 'NA', 'Missing counters');
+  recordTraffic(null);
+  check(!samples.length && byId('sent').textContent === 'NA', 'Disconnect clears traffic');
   // Chrome advances virtual time while dumping this test page.
   setTimeout(() => {
     check(requests === 3, 'Expected initial snapshot and two 250 ms refreshes');
