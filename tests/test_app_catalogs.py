@@ -24,9 +24,10 @@ class CatalogTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        root = patch.object(catalogs, 'ROOT', self.root)
-        root.start()
-        self.addCleanup(root.stop)
+        for attr, folder in [('DATA', 'data'), ('CACHE', 'cache')]:
+            resource = patch.object(catalogs, attr, self.root / folder)
+            resource.start()
+            self.addCleanup(resource.stop)
         self.log = io.StringIO()
 
     def update(self):
@@ -107,7 +108,7 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(monitor.main(), 0)
             self.assertEqual(monitor.main(), 1)
             phone.assert_not_called()
-        (data / 'icons' / 'broken.png').write_bytes(b'bad data')
+        (catalogs.CACHE / 'icons' / 'broken.png').write_bytes(b'bad data')
         self.assertEqual(download.call_count, 2)
         self.assertEqual(dict(catalogs.local_icons()), {'org.app': PNG})
 
@@ -127,6 +128,9 @@ class CatalogTests(unittest.TestCase):
         bindings = [{'package': {'value': k}, 'label': {'value': v}} for k, v in rows]
         download.side_effect = [container.getvalue(), json.dumps({'results': {'bindings': bindings}})]
         self.assertEqual(self.update(), 0)
+        self.assertTrue((catalogs.CACHE / 'apps-fdroid.json').is_file())
+        self.assertTrue((catalogs.CACHE / 'apps-wikidata.json').is_file())
+        self.assertEqual(list(manual.parent.iterdir()), [manual])
         self.assertEqual(manual.read_text(), '{"org.example": "Manual"}')
         self.assertEqual(catalogs.load_names(), {'org.example': 'Manual', 'org.localized': 'English',
                                                 'org.third': 'Third'})

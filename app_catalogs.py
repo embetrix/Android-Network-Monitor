@@ -6,6 +6,7 @@ import concurrent.futures
 import http.client
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -16,7 +17,16 @@ import urllib.request
 import zipfile
 
 
-ROOT = Path(__file__).resolve().parent
+def cache_directory() -> Path:
+    """Keep downloads outside the installation and ignore relative XDG paths."""
+    base = Path(os.environ.get('XDG_CACHE_HOME', ''))
+    if not base.is_absolute():
+        base = Path.home() / '.cache'
+    return base / 'android-network-monitor'
+
+
+DATA = Path(__file__).resolve().parent / 'data'
+CACHE = cache_directory()
 SOURCES = ('wikidata', 'fdroid')  # Lowest to highest priority, below local overrides.
 FDROID = 'https://f-droid.org/repo/index-v1.jar'
 QUERY = """SELECT DISTINCT ?package ?label WHERE {
@@ -60,6 +70,7 @@ ICON_PACKAGE = re.compile(r'[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*')
 
 
 def replace_cache(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
     try:
         with tmp:
@@ -77,7 +88,7 @@ def valid_icon(payload):
 
 def local_icons():
     """Only serve small, local PNGs under exact package identifiers."""
-    for path in (ROOT / 'data' / 'icons').glob('*.png'):
+    for path in (CACHE / 'icons').glob('*.png'):
         if path.is_symlink() or not ICON_PACKAGE.fullmatch(path.stem):
             continue
         try:
@@ -90,7 +101,7 @@ def local_icons():
 
 
 def icon_sources():
-    path = ROOT / 'data' / 'icon_sources.json'
+    path = DATA / 'icon_sources.json'
     try:
         sources = json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(sources, dict):
@@ -112,8 +123,7 @@ def fetch_icon(package, url):
         image = download(url, limit=ICON_LIMIT, timeout=5)
         if not valid_icon(image):
             raise ValueError('expected a small PNG')
-        folder = ROOT / 'data' / 'icons'
-        folder.mkdir(exist_ok=True)
+        folder = CACHE / 'icons'
         replace_cache(folder / (package + '.png'), image)
         return image
     except (OSError, ValueError, http.client.HTTPException) as exc:
@@ -179,9 +189,8 @@ def wikidata_labels():
 
 def load_names():
     result = {}
-    data = ROOT / 'data'
-    paths = [data / f'apps-{source}.json' for source in SOURCES]
-    for path in [*paths, data / 'app_names.json']:
+    paths = [CACHE / f'apps-{source}.json' for source in SOURCES]
+    for path in [*paths, DATA / 'app_names.json']:
         if not path.exists():
             continue
         try:
@@ -196,11 +205,9 @@ def load_names():
 
 def update_apps():
     updated = 0
-    data = ROOT / 'data'
-    data.mkdir(exist_ok=True)
     for source, title, fetch in [('fdroid', 'F-Droid', fdroid_labels),
                                  ('wikidata', 'Wikidata', wikidata_labels)]:
-        path = data / f'apps-{source}.json'
+        path = CACHE / f'apps-{source}.json'
         print(f'Updating {title}…', flush=True)
         try:
             labels = fetch()
@@ -209,7 +216,7 @@ def update_apps():
             text = json.dumps(labels, indent=2, sort_keys=True, ensure_ascii=False) + '\n'
             replace_cache(path, text.encode('utf-8'))
             updated += 1
-            print(f'{title}: {len(labels):,} labels saved to {path.relative_to(ROOT)}')
+            print(f'{title}: {len(labels):,} labels saved to {path}')
         except (OSError, ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile,
                 http.client.HTTPException, RuntimeError) as exc:
             status = 'keeping previous labels' if path.is_file() else 'no cache yet'
