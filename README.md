@@ -16,11 +16,11 @@ Your host needs Python 3.9 or later.
 
 ```sh
 . ~/.venv/bin/activate
-python3 -m pip install -r requirements.txt
-python3 android_network_monitor.py
+python3 -m pip install -e .
+android-network-monitor
 ```
 
-Open the URL printed in your terminal. The web dashboard starts by default.
+Open the URL printed in your terminal. The web dashboard starts by default. You can also run `python3 -m android_network_monitor`.
 
 The dashboard counts matching sockets. Expand a grouped row to see local ports and individual times. Duration measures the time between the first and last samples of a socket. Grouped rows show the longest duration.
 
@@ -38,12 +38,12 @@ The dashboard counts matching sockets. Expand a grouped row to see local ports a
 | `--filter TEXT` | Filter by app, package, IP, hostname, country, organization or ASN. Try `--filter AS13335` or `--filter AWS`. |
 | `--no-dns` | Skip reverse DNS lookups. |
 | `--no-icon-downloads` | Show cached icons only. |
-| `--update-icons` | Optional. Preload or refresh the entire [icon catalog](data/icon_sources.json). |
+| `--update-icons` | Optional. Preload or refresh the entire [icon catalog](src/android_network_monitor/data/icon_sources.json). |
 | `--update-apps` | Refresh local app names from F-Droid and Wikidata. |
 
 Live monitoring reuses a USB shell and reads only on demand. Slower devices may sample less often. Short connections can still be missed. Android must allow ADB access to the socket tables.
 
-The dashboard fetches missing icons from Google as matching apps appear and caches them locally. Requests can reveal which apps you use. Apps outside the catalog still show their names.
+The dashboard fetches missing icons from Google as matching apps appear. Requests can reveal which apps you use. Downloaded icons and app names stay in `~/.cache/android-network-monitor/` or under `$XDG_CACHE_HOME` if set.
 
 Country and network lookups run offline. **Network** shows the operator and autonomous system number (ASN) for the IP. Hover over the name for the full organization. A cloud provider may host many unrelated sites.
 
@@ -53,4 +53,4 @@ Reverse DNS sends public destination IPs to your system resolver by default. Hos
 
 Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=google-chrome` to include dashboard tests.
 
-[MIT license](LICENSE) · © 2026 Ayoub Zaki <ayoub.zaki@embetrix.com> · [Third-party data](data/NOTICE.md)
+[MIT license](LICENSE) · © 2026 Ayoub Zaki <ayoub.zaki@embetrix.com> · [Third-party data](src/android_network_monitor/data/NOTICE.md)
