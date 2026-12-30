@@ -2,55 +2,98 @@
 
 **Who’s your Android phone talking to?**
 
-Plug in over USB and watch where your apps connect in real time. Inspect TCP and connected UDP sockets by app, remote IP, port, hostname, network operator, ASN and estimated country. No root. Nothing to install on your phone.
+Monitor Android connections over USB. No root or phone app required.
 
-<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Fatbit has three simulated TCP connections to 175.45.177.42 on AS131279, with North Korea highlighted on the map"></a>
+<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Dashboard with 10 simulated sockets, a destination map and live traffic rates"></a>
 
-## Quick start
+## Features
 
-Your host needs Python 3.9 or later.
+- TCP and connected UDP sockets over IPv4 and IPv6
+- App names, package IDs and Android UIDs
+- Remote IPs, ports, hostnames, network operators and ASNs
+- Interactive map of estimated destination countries
+- Upload and download rates for Wi-Fi and mobile data
 
-1. Enable [Developer options](https://developer.android.com/studio/debug/dev-options) on your phone. If the menu is hidden, find **Build number** in Settings and tap it seven times.
-2. Open **Developer options** and turn on **USB debugging**.
-3. Connect one unlocked phone via USB. When prompted, tap **Allow** to [authorize ADB access](https://developer.android.com/tools/adb#Enabling) for your trusted host.
+## Getting started
+
+### Prepare your phone
+
+1. Tap **Build number** seven times to enable [Developer options](https://developer.android.com/studio/debug/dev-options).
+2. Open **Developer options** and enable **USB debugging**.
+3. Connect one unlocked phone via USB. Tap **Allow** to [authorize your host](https://developer.android.com/tools/adb#Enabling).
+
+### Install on your host
+
+Use Python 3.9 or later. Run these commands from the project directory.
 
 ```sh
 . ~/.venv/bin/activate
 python3 -m pip install -e .
+```
+
+### Run
+
+```sh
 android-network-monitor
 ```
 
-Open the URL printed in your terminal. The web dashboard starts by default. You can also run `python3 -m android_network_monitor`.
+Open the URL printed in your terminal.
 
-The dashboard counts matching sockets. Expand a grouped row to see local ports and individual times. Duration measures the time between the first and last samples of a socket. Grouped rows show the longest duration.
+<details>
+<summary>How to read the dashboard</summary>
 
-**Phone traffic** shows download and upload rates, a 60-second chart and session totals. Choose Wi-Fi, mobile or both. These counters cover all apps, even when you filter sockets. Totals skip long sampling gaps. Devices that hide the counters or use unrecognized interface names show `NA`.
+- **Sockets** count individual connections. Expand grouped rows for local ports and times.
+- **Duration** spans the first and last observations. Groups show the longest duration.
+- **Network** identifies the IP operator. Hover for the full organization name.
+- **Phone traffic** covers all apps regardless of filters. The chart spans 60 seconds. Session totals skip long sampling gaps.
 
-## Options
+</details>
 
-| Option | Use |
+## Command-line options
+
+| Option | Description |
 | --- | --- |
-| `--web` | Start the local dashboard (default). |
-| `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). |
-| `--terminal` | Use the interactive terminal. Press **Space** to pause, **r** for recent connections or **q** to quit. |
-| `--once` | Print one socket snapshot and exit. Traffic rates need two samples. |
-| `--interval SECONDS` | Set the target time between live samples (default `0.25`). Use `--interval 1` for one sample per second. |
-| `--filter TEXT` | Filter by app, package, IP, hostname, country, organization or ASN. Try `--filter AS13335` or `--filter AWS`. |
-| `--no-dns` | Skip reverse DNS lookups. |
-| `--no-icon-downloads` | Show cached icons only. |
-| `--update-icons` | Optional. Preload or refresh the entire [icon catalog](src/android_network_monitor/data/icon_sources.json). |
-| `--update-apps` | Refresh local app names from F-Droid and Wikidata. |
+| `--web` | Start the dashboard (default). |
+| `-p PORT`, `--port PORT` | Set the local port (default `8765`). |
+| `--terminal` | Use the interactive terminal. |
+| `--once` | Print one socket snapshot. |
+| `--interval SECONDS` | Set the sampling interval (default `0.25`). |
+| `--recent` | Include sockets seen in the last minute. |
+| `--filter TEXT` | Match apps, IPs, hostnames, countries or ASNs. |
+| `--dns`, `--no-dns` | Toggle reverse DNS (default on). |
+| `--no-icon-downloads` | Use cached icons only. |
+| `--update-icons` | Download all [catalog icons](src/android_network_monitor/data/icon_sources.json). |
+| `--update-apps` | Refresh names from F-Droid and Wikidata. |
 
-Live monitoring reuses a USB shell and reads only on demand. Slower devices may sample less often. Short connections can still be missed. Android must allow ADB access to the socket tables.
+In terminal mode, **Space** pauses or resumes, **r** toggles recent sockets and **q** quits.
 
-The dashboard fetches missing icons from Google as matching apps appear. Requests can reveal which apps you use. Downloaded icons and app names stay in `~/.cache/android-network-monitor/` or under `$XDG_CACHE_HOME` if set.
+## Privacy
 
-Country and network lookups run offline. **Network** shows the operator and autonomous system number (ASN) for the IP. Hover over the name for the full organization. A cloud provider may host many unrelated sites.
+- Country and ASN lookups run offline.
+- Reverse DNS sends public destination IPs to your system resolver.
+- Icon requests to Google can reveal which apps you use.
+- Downloads stay in `~/.cache/android-network-monitor/` or under `$XDG_CACHE_HOME`.
 
-Reverse DNS sends public destination IPs to your system resolver by default. Hostnames may differ from visited sites.
+## Limitations
 
-## Tests
+- Android must allow ADB to read socket tables.
+- Sampling can miss short connections.
+- Hostnames may differ from visited sites.
+- Unavailable traffic counters show `NA`.
 
-Run `python3 -m unittest discover -s tests` for offline tests. Set `CHROME_BIN=google-chrome` to include dashboard tests.
+## Development
 
-[MIT license](LICENSE) · © 2026 Ayoub Zaki <ayoub.zaki@embetrix.com> · [Third-party data](src/android_network_monitor/data/NOTICE.md)
+Run the module with `python3 -m android_network_monitor`.
+
+```sh
+python3 -m unittest discover -s tests
+```
+
+Set `CHROME_BIN=google-chrome` to include dashboard tests.
+
+## Licenses
+
+Copyright © 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>.
+
+- [MIT license](LICENSE)
+- [Third-party notices](src/android_network_monitor/data/NOTICE.md) for databases, maps and app icons
