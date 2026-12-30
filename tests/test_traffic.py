@@ -7,7 +7,6 @@ from unittest.mock import Mock, patch
 from android_network_monitor import monitor
 from android_network_monitor.traffic import Traffic, parse_counters, traffic_line
 
-
 WIFI = ('wifi', 'wlan0')
 SECOND = ('wifi', 'wlan1')
 MOBILE = ('mobile', 'rmnet_data1')
@@ -15,8 +14,19 @@ MOBILE = ('mobile', 'rmnet_data1')
 
 class TrafficTests(unittest.TestCase):
     def test_only_read_wifi_and_mobile_data_interfaces(self):
-        names = ['wlan0', 'wlan1', 'rmnet_data1', 'rmnet0', 'ccmni2',
-                 'rmnet_ipa0', 'ipsec0', 'lo', 'tun0', 'v4-wlan0', 'dummy0']
+        names = [
+            'wlan0',
+            'wlan1',
+            'rmnet_data1',
+            'rmnet0',
+            'ccmni2',
+            'rmnet_ipa0',
+            'ipsec0',
+            'lo',
+            'tun0',
+            'v4-wlan0',
+            'dummy0',
+        ]
         text = ''.join(f' {name}: 123 1 0 0 0 0 0 0 456 2 0 0 0 0 0 0\n' for name in names)
         text += 'wifi2: 100 1\npdp1: 123 1 0 0 0 0 0 0 bad 2 0 0 0 0 0 0\n'
         expected = [WIFI, SECOND, MOBILE, ('mobile', 'rmnet0'), ('mobile', 'ccmni2')]
@@ -24,7 +34,7 @@ class TrafficTests(unittest.TestCase):
         self.assertEqual(parse_counters('Permission denied'), {})
 
     def test_actual_elapsed_time_and_group_totals(self):
-        traffic = Traffic(.25)
+        traffic = Traffic(0.25)
         first = traffic.update({WIFI: (100, 200), SECOND: (0, 0), MOBILE: (0, 500)}, 5)
         self.assertIsNone(first['all']['down'])
         self.assertEqual(first['all']['received'], 0)
@@ -35,14 +45,13 @@ class TrafficTests(unittest.TestCase):
         self.assertEqual(stats['mobile']['up'], 2400)
         self.assertEqual(stats['all']['received'], 625000)
         self.assertEqual(stats['all']['sent'], 1500)
-        self.assertEqual(traffic_line(stats),
-                         '↓ 1.25 MB/s  ↑ 3.00 KB/s  |  Session ↓ 625.00 KB  ↑ 1.50 KB')
+        self.assertEqual(traffic_line(stats), '↓ 1.25 MB/s  ↑ 3.00 KB/s  |  Session ↓ 625.00 KB  ↑ 1.50 KB')
         idle = traffic.update(counters, 6)
         self.assertEqual(idle['all']['down'], 0)
         self.assertEqual(idle['all']['received'], 625000)
 
     def test_resets_new_interfaces_and_gaps_do_not_inflate_totals(self):
-        traffic = Traffic(.25)
+        traffic = Traffic(0.25)
         traffic.update({WIFI: (1000, 1000), SECOND: (40, 100)}, 0)
         changed = traffic.update({WIFI: (0, 0), SECOND: (44, 101), MOBILE: (50000, 500)}, 1)
         self.assertEqual(changed['all']['down'], 4)
@@ -65,8 +74,10 @@ class TrafficTests(unittest.TestCase):
 
     def test_monitor_ignores_socket_filters_and_restarts_after_disconnect(self):
         phone = Mock(model='Test')
+
         def sample(rx):
             return {}, {('42', 'TCP', '192.0.2.1', 443, 'local', '1'): 'Established'}, {WIFI: (rx, 0)}
+
         phone.poll.side_effect = [sample(100), sample(130), EOFError(), sample(900), sample(950)]
         view = monitor.Monitor(phone, query='no match', dns=False)
         with patch.object(monitor.time, 'monotonic', side_effect=[1, 1.25, 2, 2.25]):
