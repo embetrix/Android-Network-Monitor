@@ -50,6 +50,9 @@ window.addEventListener('load', () => {
   check(byId('status').textContent === 'Live', 'Monitor should stay live');
   check(byId('map-error').hidden !== mobile, 'Map fallback');
   check(byId('total').textContent === '3' && rows.children.length === 2, 'Socket count before grouping');
+  const ipv4 = byId('ipv4').getBoundingClientRect();
+  const ipv6 = byId('ipv6').getBoundingClientRect();
+  check(ipv6.top >= ipv4.bottom && ipv4.right === ipv6.right, 'IPv6 count sits below IPv4');
   const group = rows.querySelector('.sockets');
   group.querySelector('summary').click();
   check(group.open && group.innerText.includes('45000') && group.innerText.includes('45001'), 'Local ports');
