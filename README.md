@@ -24,6 +24,8 @@ Open the URL printed in your terminal. The web dashboard starts by default.
 
 The dashboard counts matching sockets. Expand a grouped row to see local ports and individual times. Duration measures the time between the first and last samples of a socket. Grouped rows show the longest duration.
 
+**Phone traffic** shows download and upload rates, a 60-second chart and session totals. Choose Wi-Fi, mobile or both. These counters cover all apps, even when you filter sockets. Totals skip long sampling gaps. Devices that hide the counters or use unrecognized interface names show `NA`.
+
 ## Options
 
 | Option | Use |
@@ -31,7 +33,7 @@ The dashboard counts matching sockets. Expand a grouped row to see local ports a
 | `--web` | Start the local dashboard (default). |
 | `-p PORT`, `--port PORT` | Set the local dashboard port (default `8765`). |
 | `--terminal` | Use the interactive terminal. Press **Space** to pause, **r** for recent connections or **q** to quit. |
-| `--once` | Print one snapshot and exit. |
+| `--once` | Print one socket snapshot and exit. Traffic rates need two samples. |
 | `--interval SECONDS` | Set the target time between live samples (default `0.25`). Use `--interval 1` for one sample per second. |
 | `--filter TEXT` | Filter by app, package, IP, hostname, country, organization or ASN. Try `--filter AS13335` or `--filter AWS`. |
 | `--no-dns` | Skip reverse DNS lookups. |

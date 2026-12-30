@@ -48,6 +48,20 @@ window.addEventListener('load', () => {
     byId(id).value = value;
     byId(id).dispatchEvent(new Event('input'));
   }
+  function barPixels(canvas) {
+    return canvas.getContext('2d').getImageData(0, 0, canvas.width, 1).data;
+  }
+  function segments(canvas) {
+    const pixels = barPixels(canvas);
+    let result = '';
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (!pixels[i + 3] || (i && pixels[i - 1])) continue;
+      const [red, green] = pixels.subarray(i, i + 2);
+      if (red > green) result += 'O';
+      else result += green - red > 30 ? 'T' : '-';
+    }
+    return result;
+  }
   const rows = byId('rows');
   const mobile = innerWidth <= 1000;
   const logo = document.querySelector('h1 img');
@@ -65,6 +79,20 @@ window.addEventListener('load', () => {
   check(byId('down').textContent === '50.00 KB/s' && byId('sent').textContent === '1.20 KB', 'Mobile traffic');
   check(byId('map-error').hidden !== mobile, 'Map fallback');
   check(byId('total').textContent === '3' && rows.children.length === 2, 'Socket count before grouping');
+  const bar = byId('meter');
+  check(segments(bar) === 'OOT', 'Two orange TCP segments and one teal UDP segment');
+  if (!mobile) {
+    const destination = byId('places').firstElementChild.querySelector('canvas');
+    check(segments(destination) === 'OO-', 'Top destination has two of three sockets');
+  }
+  meter(bar, 8, 10, '#72d6bf');
+  check(segments(bar) === 'OOOOOOOOTT', 'Ten sockets draw ten segments');
+  meter(bar, 750, 1000, '#72d6bf');
+  const pixels = barPixels(bar);
+  const boundary = Math.floor(bar.width * 0.75);
+  check(segments(bar).length === 1 && pixels[4 * (boundary - 1)] === pixels[0] &&
+        pixels[4 * (boundary + 1)] !== pixels[0], 'Dense meter draws a continuous 75% TCP share');
+  render();
   const ipv4 = byId('ipv4').getBoundingClientRect();
   const ipv6 = byId('ipv6').getBoundingClientRect();
   check(ipv6.top >= ipv4.bottom && ipv4.right === ipv6.right, 'IPv6 count sits below IPv4');
@@ -107,6 +135,7 @@ window.addEventListener('load', () => {
   if (!mobile) check(markers.length === 1 && markers[0].country === 'Canada', 'Filtered map');
   input('query', 'true');
   check(!rows.children.length && byId('total').textContent === '0', 'Exclude internal flags');
+  check(!segments(bar).length, 'No socket segments when filtered to zero');
   check(byId('up').textContent === '2.40 KB/s' && samples.length === 1, 'Socket filters leave traffic intact');
   input('query', '');
   input('family', 'IPv4');

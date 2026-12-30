@@ -39,14 +39,22 @@ function canvasContext(canvas) {
   return {ctx, w, h};
 }
 
-function meter(canvas, part, total, ticks, background) {
+function meter(canvas, part, total, background) {
   const {ctx, w, h} = canvasContext(canvas);
-  if (!ctx) return;
-  const step = w / ticks;
-  for (let i = 0; i < ticks; i++) {
-    const filled = total && i < Math.round(ticks * part / total);
-    ctx.fillStyle = filled ? '#ff713c' : background;
-    ctx.fillRect(i * step, 0, Math.max(1, step-2), h);
+  if (!ctx || !w || !total) return;
+  // One segment per matching socket. Use a solid ratio when ticks would merge.
+  if (total * 5 > w) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ff713c';
+    ctx.fillRect(0, 0, w * part / total, h);
+    return;
+  }
+  const step = (w + 2) / total;
+  for (let i = 0; i < total; i++) {
+    const x = Math.round(i * step);
+    ctx.fillStyle = i < part ? '#ff713c' : background;
+    ctx.fillRect(x, 0, Math.round((i + 1) * step) - x - 2, h);
   }
 }
 
@@ -286,7 +294,7 @@ function overview(rows) {
   byId('udp').textContent = count-tcp;
   byId('ipv4').textContent = ipv4;
   byId('ipv6').textContent = count-ipv4;
-  meter(byId('meter'), tcp, count, 42, count ? '#72d6bf' : '#3d4542');
+  meter(byId('meter'), tcp, count, '#72d6bf');
 
   const groups = new Map();
   for (const row of rows) {
@@ -313,7 +321,7 @@ function overview(rows) {
     if (list.children[i] !== button) list.insertBefore(button, list.children[i] || null);
     button.setAttribute('aria-pressed', selected === country);
     button.lastChild.textContent = group.count;
-    meter(button.querySelector('canvas'), group.count, ranked[0][1].count, 16, '#404845');
+    meter(button.querySelector('canvas'), group.count, count, '#404845');
   });
   updateTip();
   drawMap();
