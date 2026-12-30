@@ -18,7 +18,7 @@ WEB = files('android_network_monitor') / 'web'
 @unittest.skipUnless(CHROME, 'set CHROME_BIN to run the browser tests')
 class DashboardTests(unittest.TestCase):
     def check_dashboard(self, width):
-        # Load the actual dashboard locally, substituting only its two HTTP responses.
+        # Load the dashboard with local HTTP fixtures and a controlled polling clock.
         html = (WEB / 'index.html').read_text(encoding='utf-8')
         html = html.replace('href="/style.css"', f'href="{WEB.as_uri()}/style.css"')
         html = html.replace('"/icon.svg"', f'"{WEB.as_uri()}/icon.svg"')
@@ -38,7 +38,6 @@ class DashboardTests(unittest.TestCase):
                     '--no-first-run',
                     f'--user-data-dir={tmp}/profile',
                     f'--window-size={width},850',
-                    '--virtual-time-budget=2000',
                     '--dump-dom',
                     page.as_uri(),
                 ],

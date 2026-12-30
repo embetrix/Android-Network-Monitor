@@ -27,17 +27,28 @@ const snapshot = {
      network: '', organization: '', asn: ''}
   ]
 };
+// Polling starts before the load event. Drive its timers independently of Chrome's load time.
+let now = 0, timerId = 0;
+const pendingTimers = new Map();
+performance.now = () => now;
+window.setTimeout = (callback, delay) => {
+  pendingTimers.set(++timerId, {callback, due: now + delay});
+  return timerId;
+};
+window.clearTimeout = id => pendingTimers.delete(id);
+
 let requests = 0;
 window.fetch = async path => {
   if (path === '/snapshot') {
     requests++;
+    now += 40; // Simulate time spent reading the phone within each 250 ms interval.
     return {ok: true, json: async () => snapshot};
   }
   if (innerWidth <= 1000) return {ok: false, status: 404};
   return {ok: true, json: async () => ({land: [], centers: {DE: [190, 30], CA: [75, 20]}})};
 };
 
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
   function check(condition, message) {
     if (!condition) {
       document.title = message;
@@ -159,13 +170,17 @@ window.addEventListener('load', () => {
   check(!byId('traffic-note').hidden && byId('down').textContent === 'NA', 'Missing counters');
   recordTraffic(null);
   check(!samples.length && byId('sent').textContent === 'NA', 'Disconnect clears traffic');
-  // Chrome advances virtual time while dumping this test page.
-  setTimeout(() => {
-    check(requests === 3, 'Expected initial snapshot and two 250 ms refreshes');
-    byId('pause').click();
-    setTimeout(() => {
-      check(requests === 3, 'Pause must stop sampling');
-      document.title = 'Tests passed';
-    }, 500);
-  }, 625);
+  check(requests === 1, 'Expected one initial snapshot');
+  for (const expected of [250, 500]) {
+    check(pendingTimers.size === 1, 'Expected one pending refresh');
+    const [id, {callback, due}] = pendingTimers.entries().next().value;
+    check(due === expected, 'Expected refresh at ' + expected + ' ms, got ' + due);
+    pendingTimers.delete(id);
+    now = due;
+    await callback();
+  }
+  check(requests === 3 && pendingTimers.size === 1, 'Expected two refreshes and a queued third');
+  byId('pause').click();
+  check(!pendingTimers.size && byId('status').textContent === 'Paused', 'Pause must cancel the next refresh');
+  document.title = 'Tests passed';
 });
