@@ -22,12 +22,16 @@ from adbutils import AdbClient, AdbError
 
 from app_catalogs import DashboardIcons, load_names, update_apps, update_icons
 from destinations import COUNTRY_NAMES, Resolver, classify, country_label, network_info
+from traffic import Traffic, parse_counters, traffic_line
 
 STATES = {1:'Established', 2:'SYN sent', 3:'SYN received', 4:'FIN wait 1',
           5:'FIN wait 2', 6:'Time wait', 7:'Closed', 8:'Close wait',
           9:'Last ACK', 10:'Listening', 11:'Closing', 12:'SYN received'}
 TABLES = ('tcp', 'tcp6', 'udp', 'udp6')
-COMMAND = 'cat ' + ' '.join('/proc/net/' + name for name in TABLES)
+SOCKET_COMMAND = 'cat ' + ' '.join('/proc/net/' + name for name in TABLES)
+# A missing or restricted /proc/net/dev must not interrupt socket monitoring.
+COUNTER_MARK = '__ANM_COUNTERS__'
+COMMAND = f'{SOCKET_COMMAND} && echo {COUNTER_MARK} && {{ cat /proc/net/dev 2>/dev/null || :; }}'
 # One newline requests one complete sample. Waiting for input keeps a paused
 # dashboard idle and prevents a slow client from accumulating old samples.
 END_SAMPLE = b'__ANM_END__'
@@ -104,6 +108,7 @@ class Phone:
             raise RuntimeError('No USB serial available. Connect and authorize one Android device.')
         self.device = client.device(serial=self.serial)
         self.model = self.shell('getprop ro.product.model')
+        self.command = COMMAND if persistent else SOCKET_COMMAND
         self.persistent = persistent
         self.stream = None
         self.apps = {}
@@ -131,9 +136,13 @@ class Phone:
         with sock.makefile('rb') as reader:
             for line in reader:
                 if line.endswith(b'\n') and line.rstrip(b'\r\n') == END_SAMPLE:
-                    return parse(b''.join(lines).decode('ascii'))
+                    return b''.join(lines).decode('ascii')
                 lines.append(line)
         raise EOFError('ADB shell closed before completing the socket tables')
+
+    def parse_sample(self, frame):
+        tables, _, counters = frame.partition(COUNTER_MARK)
+        return self.apps, parse(tables), parse_counters(counters)
 
     def poll(self):
         opening = False
@@ -142,18 +151,18 @@ class Phone:
                 self.apps = package_index(self.shell('pm list packages -U'))
                 self.refresh = time.monotonic() + 60
             if not self.persistent:
-                return self.apps, parse(self.shell(COMMAND))
+                return self.parse_sample(self.shell(self.command))
             opening = self.stream is None
-            return self.apps, self.stream_sample()
+            return self.parse_sample(self.stream_sample())
         except READ_ERRORS:
             self.close()
             if not opening:
                 raise
             # Only disable streaming if a fresh one-shot read succeeds.
             # A disconnected device should try streaming again on reconnect.
-            rows = parse(self.shell(COMMAND))
+            sample = self.parse_sample(self.shell(self.command))
             self.persistent = False
-            return self.apps, rows
+            return sample
 
 
 @dataclass
@@ -166,16 +175,23 @@ class Observation:
 
 
 class Monitor:
-    def __init__(self, phone, query='', dns=True):
+    def __init__(self, phone, query='', dns=True, interval=DEFAULT_INTERVAL):
         self.phone = phone
         self.names = load_names()
         self.query = query.strip().casefold()
         self.history = {}
+        self.traffic = Traffic(interval)
         self.resolver = Resolver() if dns else None
 
     def snapshot(self, wait=False):
-        apps, sockets = self.phone.poll()
+        try:
+            apps, sockets, counters = self.phone.poll()
+        except READ_ERRORS:
+            self.traffic.reset_baseline()
+            self.history.clear()
+            raise
         now = time.monotonic()
+        traffic = self.traffic.update(counters, now)
         stamp = time.strftime('%H:%M:%S')
         for key, obs in list(self.history.items()):
             if now - obs.last > WINDOW:
@@ -208,7 +224,8 @@ class Monitor:
             if not self.query or any(self.query in row[field].casefold() for field in SEARCH_FIELDS):
                 rows.append(row)
         rows.sort(key=lambda r: (not r['active'], r['app'], r['package'], r['ip'], r['port']))
-        return dict(model=self.phone.model, time=stamp, rows=rows, dns=self.resolver is not None)
+        return dict(model=self.phone.model, time=stamp, rows=rows, dns=self.resolver is not None,
+                    traffic=traffic)
 
 
 def text_lines(data, recent, width):
@@ -281,7 +298,6 @@ def terminal(monitor, recent, interval=DEFAULT_INTERVAL):
                     data, error = monitor.snapshot(), ''
                 except READ_ERRORS as exc:
                     data, error = None, str(exc)
-                    monitor.history.clear()
                 deadline = start + (2 if error else interval)
             h, w = screen.getmaxyx()
             screen.erase()
@@ -293,6 +309,8 @@ def terminal(monitor, recent, interval=DEFAULT_INTERVAL):
                         pass
             title = heading(data) if data else 'USB unavailable. Retrying…'
             put(0, title + ('  [PAUSED]' if paused else ''), curses.A_REVERSE | curses.A_BOLD)
+            if data:
+                put(1, traffic_line(data['traffic']))
             lines = text_lines(data, history, w-1) if data else error.splitlines()
             page = max(1, h-3)
             offset = min(max(0, offset), max(0, len(lines)-page))
@@ -364,7 +382,6 @@ def serve(monitor, port, recent, interval=DEFAULT_INTERVAL, auto_icons=True):
                                     row['icon'] = url
                         except READ_ERRORS:
                             expires = time.monotonic() + 1
-                            monitor.history.clear()
                             data = {'error': 'USB unavailable. Check the cable and ADB authorization.'}
                         cached = json.dumps(data).encode()
                     mime, body = 'application/json', cached
@@ -435,7 +452,7 @@ def main():
         once = args.mode == 'once' or (args.mode == 'terminal' and
                                       not (sys.stdout.isatty() and sys.stdin.isatty()))
         with closing(Phone(persistent=not once)) as phone:
-            monitor = Monitor(phone, args.filter, args.dns)
+            monitor = Monitor(phone, args.filter, args.dns, args.interval)
             if once:
                 data = monitor.snapshot(wait=True)
                 print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')

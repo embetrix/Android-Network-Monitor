@@ -52,7 +52,7 @@ class MonitorTests(unittest.TestCase):
                 phone.return_value.poll.return_value = ({}, {
                     ('42', 'TCP', '1.0.1.0', 443, 'local', '1'): 'Established',
                     ('42', 'UDP', '192.168.1.1', 53, 'local', '2'): 'Connected',
-                })
+                }, {})
                 monitor.main()
                 serve.assert_not_called()
                 phone.assert_called_once_with(persistent=False)
@@ -83,7 +83,7 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(destinations.country_label('Local / special'), 'Local / special')
         self.assertEqual(destinations.country_label('Unknown'), 'Unknown')
         phone = Mock(model='Test')
-        phone.poll.return_value = ({}, {('42', 'TCP', '1.0.1.0', 443, 'local', '1'): 'Established'})
+        phone.poll.return_value = ({}, {('42', 'TCP', '1.0.1.0', 443, 'local', '1'): 'Established'}, {})
         data = monitor.Monitor(phone, 'CN', dns=False).snapshot()
         self.assertEqual(data['rows'][0]['country'], '🇨🇳 China')
         for width in (80, 250):
@@ -105,7 +105,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_missing_values_in_console(self):
         phone = Mock(model='Test')
-        phone.poll.return_value = ({}, {('42', 'TCP', '192.168.1.1', 443, 'local', '1'): 'Established'})
+        phone.poll.return_value = ({}, {('42', 'TCP', '192.168.1.1', 443, 'local', '1'): 'Established'}, {})
         data = monitor.Monitor(phone, dns=False).snapshot()
         header, row = monitor.text_lines(data, False, 300)
         for field in ('PACKAGE', 'LOCAL PORT', 'NETWORK', 'ASN'):
@@ -146,7 +146,7 @@ class MonitorTests(unittest.TestCase):
         phone = Mock(model='Test')
         sockets = {('42', 'TCP', ip, 443, 'local', '1'): 'Established'
                    for ip in ('52.95.110.1', '1.1.1.1', '192.168.1.1')}
-        phone.poll.return_value = ({'42': ('org.test',)}, sockets)
+        phone.poll.return_value = ({'42': ('org.test',)}, sockets, {})
         for query in ('aws', 'As16509', '16509', 'amazon.com'):
             data = monitor.Monitor(phone, query, dns=False).snapshot()
             self.assertEqual([r['ip'] for r in data['rows']], ['52.95.110.1'])
@@ -161,7 +161,7 @@ class MonitorTests(unittest.TestCase):
         phone = Mock(model='Test')
         sockets = {('42', 'TCP', ip, 443, 'local', '1'): 'Established'
                    for ip in ('1.0.0.1', '10.0.0.1')}
-        phone.poll.return_value = ({'42': ('one',)}, sockets)
+        phone.poll.return_value = ({'42': ('one',)}, sockets, {})
         offline = monitor.Monitor(phone, 'AU', dns=False).snapshot()
         self.assertEqual(len(offline['rows']), 1)
         self.assertEqual(offline['rows'][0]['hostname'], 'DNS off')
@@ -214,9 +214,9 @@ class MonitorTests(unittest.TestCase):
         first = ('42', 'TCP', '192.0.2.1', 443, '0100000A:C000', '1')
         second = ('42', 'TCP', '192.0.2.1', 443, '0100000A:C001', '2')
         apps = {'42': ('org.test',)}
-        phone.poll.side_effect = [(apps, {first: 'SYN sent'}),
-                                  (apps, {first: 'Established', second: 'Established'}),
-                                  (apps, {second: 'Established'}), (apps, {})]
+        phone.poll.side_effect = [(apps, {first: 'SYN sent'}, {}),
+                                  (apps, {first: 'Established', second: 'Established'}, {}),
+                                  (apps, {second: 'Established'}, {}), (apps, {}, {})]
         view = monitor.Monitor(phone, dns=False)
         stamps = ['23:59:58', '00:00:02', '00:00:05', '00:01:03']
         with patch.object(monitor.time, 'monotonic', side_effect=[0, 4, 7, 65]), \
@@ -240,12 +240,12 @@ class MonitorTests(unittest.TestCase):
     def test_search_only_matches_connection_fields(self):
         phone = Mock(model='Test')
         key = ('42', 'TCP', '192.0.2.1', 443, '0100000A:C001', '1')
-        phone.poll.return_value = ({'42': ('org.test',)}, {key: 'Established'})
+        phone.poll.return_value = ({'42': ('org.test',)}, {key: 'Established'}, {})
         for query in ('TRUE', 'org.test', '49153', 'tcp', '443'):
             with self.subTest(query=query):
                 view = monitor.Monitor(phone, query, dns=False)
                 self.assertEqual(bool(view.snapshot()['rows']), query != 'TRUE')
-        phone.poll.return_value = ({}, {})
+        phone.poll.return_value = ({}, {}, {})
         view.query = 'false'
         self.assertEqual(view.snapshot()['rows'], [])
 
@@ -253,7 +253,7 @@ class MonitorTests(unittest.TestCase):
         phone = Mock(model='Test')
         key = ('42', 'TCP', '192.0.2.1', 443, 'local', '1')
         apps = {'42': ('one', 'two')}
-        phone.poll.side_effect = [(apps, {key: 'Established'}), ({}, {}), ({}, {})]
+        phone.poll.side_effect = [(apps, {key: 'Established'}, {}), ({}, {}, {}), ({}, {}, {})]
         view = monitor.Monitor(phone, 'EXAMPLE', dns=False)
         view.names = {'one': 'Example'}
         with patch.object(monitor.time, 'monotonic', side_effect=[0, 5, 61]):

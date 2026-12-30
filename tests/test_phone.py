@@ -19,7 +19,8 @@ SOCKETS = (
     ' sl local_address rem_address\n'
     ' sl local_address remote_address\n'
 )
-FRAME = SOCKETS.encode() + monitor.END_SAMPLE + b'\n'
+LIVE = SOCKETS + monitor.COUNTER_MARK + '\n wlan0: 700 1 0 0 0 0 0 0 120 1 0 0 0 0 0 0\n'
+FRAME = LIVE.encode() + monitor.END_SAMPLE + b'\n'
 
 
 class PhoneTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class PhoneTests(unittest.TestCase):
     @staticmethod
     def respond(command, **kwargs):
         responses = {MODEL: 'Test phone\n', PACKAGES: 'package:org.test uid:10001\n',
-                     monitor.COMMAND: SOCKETS}
+                     monitor.COMMAND: LIVE, monitor.SOCKET_COMMAND: SOCKETS}
         return ShellReturn(command, 0, stdout=responses[command])
 
     def test_selects_usb_once_and_reuses_device_and_packages(self):
@@ -49,7 +50,8 @@ class PhoneTests(unittest.TestCase):
         self.connection.send_command.assert_called_once_with('host-usb:get-serialno')
         self.connection.check_okay.assert_called_once_with()
         with patch.object(monitor.time, 'monotonic', return_value=100) as clock:
-            apps, rows = phone.poll()
+            apps, rows, counters = phone.poll()
+            self.assertEqual(counters, {('wifi', 'wlan0'): (700, 120)})
             self.assertEqual(apps['10001'], ('org.test',))
             self.assertEqual(next(iter(rows))[:4], ('10001', 'TCP', '198.51.100.1', 443))
             clock.return_value = 159
@@ -72,6 +74,23 @@ class PhoneTests(unittest.TestCase):
         self.open_stream.assert_not_called()
         self.shell.assert_called_with('cat /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6',
                                      timeout=6, v2=True)
+
+    def test_denied_traffic_counters_do_not_hide_sockets(self):
+        frame = (SOCKETS + monitor.COUNTER_MARK + '\n').encode() + monitor.END_SAMPLE + b'\n'
+        self.stream.conn.makefile.side_effect = [io.BytesIO(frame)]
+        phone = monitor.Phone()
+        _, rows, counters = phone.poll()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(counters, {})
+        self.assertTrue(phone.persistent)
+
+    def test_malformed_stream_on_startup_uses_complete_fallback_sample(self):
+        self.stream.conn.makefile.side_effect = [io.BytesIO(monitor.END_SAMPLE + b'\n')]
+        phone = monitor.Phone()
+        _, rows, counters = phone.poll()
+        self.assertFalse(phone.persistent)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(counters, {('wifi', 'wlan0'): (700, 120)})
 
     def test_stream_fallback_only_after_successful_one_shot(self):
         phone = monitor.Phone()
