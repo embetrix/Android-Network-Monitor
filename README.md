@@ -1,5 +1,8 @@
 # Android Network Monitor
 
+[![CI](https://github.com/embetrix/Android-Network-Monitor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/embetrix/Android-Network-Monitor/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Who’s your Android phone talking to?**
 
 Monitor Android connections over USB. No root or phone app required.
