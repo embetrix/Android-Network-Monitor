@@ -7,7 +7,7 @@
 
 Monitor Android connections over USB. No root or phone app required.
 
-<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Dashboard with 10 simulated sockets, a destination map and live traffic rates"></a>
+<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Dashboard showing 20 simulated active connections across 13 apps, a destination map and traffic rates"></a>
 
 ## Features
 
