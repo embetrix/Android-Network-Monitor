@@ -3,6 +3,8 @@
 
 'use strict';
 const byId = id => document.getElementById(id);
+const styles = getComputedStyle(document.documentElement);
+const color = name => styles.getPropertyValue('--' + name).trim();
 const elements = new Map();
 const places = new Map();
 const collator = new Intl.Collator(undefined, {numeric: true});
@@ -39,21 +41,21 @@ function canvasContext(canvas) {
   return {ctx, w, h};
 }
 
-function meter(canvas, part, total, background) {
+function meter(canvas, part, total, foreground, background) {
   const {ctx, w, h} = canvasContext(canvas);
   if (!ctx || !w || !total) return;
   // One segment per matching socket. Use a solid ratio when ticks would merge.
   if (total * 5 > w) {
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#ff713c';
+    ctx.fillStyle = foreground;
     ctx.fillRect(0, 0, w * part / total, h);
     return;
   }
   const step = (w + 2) / total;
   for (let i = 0; i < total; i++) {
     const x = Math.round(i * step);
-    ctx.fillStyle = i < part ? '#ff713c' : background;
+    ctx.fillStyle = i < part ? foreground : background;
     ctx.fillRect(x, 0, Math.round((i + 1) * step) - x - 2, h);
   }
 }
@@ -127,7 +129,7 @@ function drawTraffic() {
   }
   ctx.stroke();
   const maxGap = Math.max(2, 3 * (data.interval_ms ?? 1000) / 1000);
-  for (const [key, color] of [['down', '#72d6bf'], ['up', '#ff804f']]) {
+  for (const key of ['down', 'up']) {
     let prev, x, y;
     ctx.beginPath();
     for (const sample of samples) {
@@ -143,7 +145,7 @@ function drawTraffic() {
       prev = sample;
     }
     ctx.lineWidth = 1.8;
-    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.strokeStyle = ctx.fillStyle = color(key);
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(x, y, 3, 0, 2*Math.PI);
@@ -195,6 +197,7 @@ function paintMap() {
   });
   markers = [];
   const focus = hover || selected;
+  const destination = color('destination');
   const ordered = [...places].sort(([a],[b]) => Number(a === focus) - Number(b === focus));
   for (const [country, group] of ordered) {
     const point = atlas.centers[group.code];
@@ -202,19 +205,20 @@ function paintMap() {
     const x = dx(point[0]), y = dy(Math.min(140, point[1]));
     const radius = 3 + Math.min(Math.sqrt(group.count), 4);
     markers.push({x, y, country});
-    ctx.globalAlpha = !focus || country === focus ? 1 : .45;
+    const opacity = !focus || country === focus ? 1 : .45;
     const circle = r => {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI*2);
     };
     circle(radius+6);
-    ctx.fillStyle = '#ff702c38';
+    ctx.globalAlpha = opacity * .22;
+    ctx.fillStyle = destination;
     ctx.fill();
-    ctx.strokeStyle = '#ff773b';
+    ctx.globalAlpha = opacity;
+    ctx.strokeStyle = destination;
     ctx.lineWidth = country === focus ? 2 : 1;
     ctx.stroke();
     circle(radius);
-    ctx.fillStyle = '#ff672b';
     ctx.fill();
     circle(1.7);
     ctx.fillStyle = '#fff6db';
@@ -294,7 +298,7 @@ function overview(rows) {
   byId('udp').textContent = count-tcp;
   byId('ipv4').textContent = ipv4;
   byId('ipv6').textContent = count-ipv4;
-  meter(byId('meter'), tcp, count, '#72d6bf');
+  meter(byId('meter'), tcp, count, color('tcp'), color('udp'));
 
   const groups = new Map();
   for (const row of rows) {
@@ -314,6 +318,7 @@ function overview(rows) {
   if (!count) list.textContent = 'No matching destinations';
   else if (!list.children.length) list.textContent = '';
   const ranked = [...groups].sort((a,b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+  const destination = color('destination');
   ranked.forEach(([country, group], i) => {
     const button = places.get(country)?.button || placeButton(country);
     group.button = button;
@@ -321,7 +326,7 @@ function overview(rows) {
     if (list.children[i] !== button) list.insertBefore(button, list.children[i] || null);
     button.setAttribute('aria-pressed', selected === country);
     button.lastChild.textContent = group.count;
-    meter(button.querySelector('canvas'), group.count, count, '#404845');
+    meter(button.querySelector('canvas'), group.count, count, destination, '#404845');
   });
   updateTip();
   drawMap();

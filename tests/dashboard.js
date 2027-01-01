@@ -64,12 +64,10 @@ window.addEventListener('load', async () => {
   }
   function segments(canvas) {
     const pixels = barPixels(canvas);
-    let result = '';
+    const result = [];
     for (let i = 0; i < pixels.length; i += 4) {
       if (!pixels[i + 3] || (i && pixels[i - 1])) continue;
-      const [red, green] = pixels.subarray(i, i + 2);
-      if (red > green) result += 'O';
-      else result += green - red > 30 ? 'T' : '-';
+      result.push('rgb(' + pixels.subarray(i, i + 3).join(', ') + ')');
     }
     return result;
   }
@@ -92,14 +90,20 @@ window.addEventListener('load', async () => {
   check(byId('map-error').hidden !== mobile, 'Map fallback');
   check(byId('total').textContent === '3' && rows.children.length === 2, 'Socket count before grouping');
   const bar = byId('meter');
-  check(segments(bar) === 'OOT', 'Two orange TCP segments and one teal UDP segment');
+  const tcp = getComputedStyle(document.querySelector('.split .tcp'), '::before').backgroundColor;
+  const udp = getComputedStyle(document.querySelector('.split .udp'), '::before').backgroundColor;
+  const down = getComputedStyle(document.querySelector('.down'), '::before').color;
+  const up = getComputedStyle(document.querySelector('.up'), '::before').color;
+  check(segments(bar).join() === [tcp, tcp, udp].join(), 'Protocol meter matches its legend');
+  check(new Set([tcp, udp, down, up]).size === 4, 'Distinct protocol and traffic colors');
   if (!mobile) {
-    const destination = byId('places').firstElementChild.querySelector('canvas');
-    check(segments(destination) === 'OO-', 'Top destination has two of three sockets');
+    const bars = segments(byId('places').firstElementChild.querySelector('canvas'));
+    check(bars.length === 3 && bars[0] === bars[1] && bars[1] !== bars[2], 'Top destination has two of three sockets');
+    check(![tcp, udp, down, up].includes(bars[0]), 'Distinct destination color');
   }
-  meter(bar, 8, 10, '#72d6bf');
-  check(segments(bar) === 'OOOOOOOOTT', 'Ten sockets draw ten segments');
-  meter(bar, 750, 1000, '#72d6bf');
+  meter(bar, 8, 10, tcp, udp);
+  check(segments(bar).join() === [...Array(8).fill(tcp), udp, udp].join(), 'Ten sockets draw ten segments');
+  meter(bar, 750, 1000, tcp, udp);
   const pixels = barPixels(bar);
   const boundary = Math.floor(bar.width * 0.75);
   check(segments(bar).length === 1 && pixels[4 * (boundary - 1)] === pixels[0] &&
