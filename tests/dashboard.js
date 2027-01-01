@@ -95,6 +95,10 @@ window.addEventListener('load', async () => {
   const down = getComputedStyle(document.querySelector('.down'), '::before').color;
   const up = getComputedStyle(document.querySelector('.up'), '::before').color;
   check(segments(bar).join() === [tcp, tcp, udp].join(), 'Protocol meter matches its legend');
+  check(getComputedStyle(rows.querySelector('.proto.tcp'), '::before').backgroundColor === tcp,
+        'TCP marker matches the active connections legend');
+  check(getComputedStyle(rows.querySelector('.proto.udp'), '::before').backgroundColor === udp,
+        'UDP marker matches the active connections legend');
   check(new Set([tcp, udp, down, up]).size === 4, 'Distinct protocol and traffic colors');
   if (!mobile) {
     const bars = segments(byId('places').firstElementChild.querySelector('canvas'));

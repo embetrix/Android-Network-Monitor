@@ -61,7 +61,7 @@ time {color:var(--muted);font-family:var(--mono)}
 .split {display:grid;gap:9px;color:#c6ccc7}
 .split div {gap:9px}
 .split div::before,.proto::before {content:"";display:inline-block;width:8px;height:8px;background:var(--tcp)}
-.split .udp::before {background:var(--udp)}
+.split .udp::before,.proto.udp::before {background:var(--udp)}
 .split b {min-width:2ch;margin-left:10px;color:#fff;text-align:right}
 #meter {display:block;width:100%;height:13px}
 .families {display:grid;gap:4px;margin-top:14px;color:#c6ccc7}
@@ -152,8 +152,7 @@ summary {color:#315d57}
 td:nth-child(2),td:nth-child(9) {color:var(--muted)}
 .asn {white-space:nowrap;font-variant-numeric:tabular-nums}
 .proto,.state {display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.proto::before {width:7px;height:7px;background:#2878ce}
-.proto.udp::before {background:#b18a08}
+.proto::before {width:7px;height:7px}
 .ip {font-family:var(--mono);text-align:left;overflow-wrap:anywhere;max-width:100%}
 .ip:hover {color:#bd4316;text-decoration:underline;text-underline-offset:3px}
 .state::before {background:#cb8b34;width:6px;height:6px}
