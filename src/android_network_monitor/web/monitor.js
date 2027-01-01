@@ -287,7 +287,7 @@ function overview(rows) {
   const tcp = rows.filter(r => r.protocol === 'TCP').length;
   const ipv4 = rows.filter(r => !r.ip.includes(':')).length;
   const count = rows.length;
-  byId('scope').textContent = byId('recent').checked ? 'Sockets in 60s' : 'Active sockets';
+  byId('scope').textContent = byId('recent').checked ? 'Connections in 60s' : 'Active connections';
   byId('total').textContent = count;
   byId('total').classList.toggle('large-count', count >= 100);
   byId('tcp').textContent = tcp;

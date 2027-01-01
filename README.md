@@ -45,7 +45,7 @@ Open the URL printed in your terminal.
 <details>
 <summary>How to read the dashboard</summary>
 
-- **Sockets** count individual connections. Expand grouped rows for local ports and times.
+- **Active connections** counts each socket separately. Expand grouped rows for local ports and times.
 - **Duration** spans the first and last observations. Groups show the longest duration.
 - **Network** identifies the IP operator. Hover for the full organization name.
 - **Phone traffic** covers all apps regardless of filters. The chart spans 60 seconds. Session totals skip long sampling gaps.

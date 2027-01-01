@@ -79,6 +79,7 @@ window.addEventListener('load', async () => {
   check(logo.naturalWidth && document.querySelector('link[rel="icon"]')?.href === logo.src,
         'Tab icon matches the dashboard logo');
   check(byId('status').textContent === 'Live', 'Monitor should stay live');
+  check(byId('scope').textContent === 'Active connections', 'Active connection heading');
   check(byId('down').textContent === '1.25 MB/s' && byId('up').textContent === '3.00 KB/s' &&
         byId('received').textContent === '625.00 KB' && byId('traffic-note').hidden, 'Combined traffic');
   const networkChoice = byId('interface');
@@ -152,6 +153,7 @@ window.addEventListener('load', async () => {
   input('family', 'IPv4');
   input('protocol', 'TCP');
   byId('recent').click();
+  check(byId('scope').textContent === 'Connections in 60s', 'Recent connection heading');
   check(byId('total').textContent === '3' && rows.children.length === 2 && rows.querySelector('.old'),
         'Recent sockets remain separate');
   check(rows.querySelector('.old .network').textContent === 'NA', 'Missing network displays NA');
