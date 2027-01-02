@@ -159,6 +159,7 @@ class Resolver:
             hostname = reverse_dns(ip)
             with self.ready:
                 self.results[ip] = (time.monotonic() + (60 if hostname == 'NA' else 600), hostname)
+                self.results.move_to_end(ip)
                 if len(self.results) > 2048:
                     self.results.popitem(last=False)
                 self.pending.remove(ip)
@@ -176,7 +177,7 @@ class Resolver:
                 if expires > time.monotonic():
                     result[ip] = name
                     continue
-                self.results.pop(ip, None)
+                # Keep the last result visible until the worker replaces it.
                 if ip not in self.pending:
                     try:
                         self.work.put_nowait(ip)

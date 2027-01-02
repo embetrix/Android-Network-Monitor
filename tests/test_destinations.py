@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
+import queue
 import unittest
 from unittest.mock import patch
 
@@ -56,6 +57,30 @@ class DestinationTests(unittest.TestCase):
         resolve.side_effect = [OSError(), ('bad\x1b[2J', [], [])]
         for _ in range(2):
             self.assertEqual(destinations.reverse_dns('1.0.0.1'), 'NA')
+
+    @patch.object(destinations, 'reverse_dns', return_value='new.example')
+    def test_expired_hostname_remains_visible_until_refresh_completes(self, resolve):
+        ip = '1.1.1.1'
+        resolver = destinations.Resolver()
+        # Hold the condition so the worker cannot publish between live samples.
+        with resolver.ready:
+            resolver.results[ip] = (0, 'old.example')
+            self.assertEqual(resolver.lookup({ip})[ip], 'old.example')
+            self.assertEqual(resolver.lookup({ip})[ip], 'old.example')
+        self.assertEqual(resolver.lookup({ip}, wait=True)[ip], 'new.example')
+        self.assertEqual(resolver.lookup({ip})[ip], 'new.example')
+        resolve.assert_called_once_with(ip)
+
+    def test_full_dns_queue_preserves_cached_results(self):
+        resolver = destinations.Resolver()
+        resolver.results['1.1.1.1'] = (0, 'old.example')
+        resolver.results['8.8.8.8'] = (0, 'NA')
+        with patch.object(resolver.work, 'put_nowait', side_effect=queue.Full):
+            self.assertEqual(
+                resolver.lookup({'1.1.1.1', '8.8.8.8', '8.8.4.4'}),
+                {'1.1.1.1': 'old.example', '8.8.8.8': 'NA', '8.8.4.4': '…'},
+            )
+        self.assertFalse(resolver.pending)
 
 
 if __name__ == '__main__':
