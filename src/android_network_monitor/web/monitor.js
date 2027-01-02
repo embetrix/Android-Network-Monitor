@@ -339,6 +339,11 @@ function makeRow(r) {
   const tr = document.createElement('tr');
   const app = element('div', '', 'app');
   tr.insertCell().append(app);
+  if (data.demo && !r.icon) {
+    const initial = element('span', r.app[0], 'app-icon initial');
+    initial.setAttribute('aria-hidden', 'true');
+    app.append(initial);
+  }
   const identity = element('div', '', 'identity');
   app.append(identity);
   if (r.app === 'Shared UID') {
@@ -516,9 +521,14 @@ async function poll() {
     if (!data) byId('recent').checked = next.recent;
     data = next;
     recordTraffic(next.traffic);
-    byId('dns').textContent = data.dns
-      ? 'Reverse DNS on · Hostnames may differ from visited sites.'
-      : 'Reverse DNS off · Restart without --no-dns to resolve public IPs.';
+    if (data.demo) {
+      byId('dns').textContent = 'Simulated connections and traffic · No phone or DNS lookups.';
+    } else {
+      byId('dns').textContent = data.dns
+        ? 'Reverse DNS on · Hostnames may differ from visited sites.'
+        : 'Reverse DNS off · Restart without --no-dns to resolve public IPs.';
+    }
+    document.querySelector('.usb').hidden = !!data.demo;
     byId('model').textContent = data.model;
     byId('time').textContent = data.time;
     byId('pause').disabled = false;

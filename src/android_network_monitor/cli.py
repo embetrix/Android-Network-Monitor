@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import argparse
 import sys
-from contextlib import closing
+from contextlib import closing, nullcontext
 from typing import Optional, Sequence
 
 from .adb import READ_ERRORS, Phone
 from .app_catalogs import update_apps, update_icons
+from .demo import DemoPhone
 from .monitor import DEFAULT_INTERVAL, Monitor
 from .server import DEFAULT_WEB_PORT, serve
 from .terminal import heading, terminal, text_lines
@@ -54,6 +55,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         '--once', dest='mode', action='store_const', const='once', help='print one plain-text sample and exit'
     )
     parser.add_argument(
+        '--demo', action='store_true', help='try the dashboard with simulated data and no phone'
+    )
+    parser.add_argument(
         '-p', '--port', type=int, metavar='PORT', help=f'local dashboard port (default: {DEFAULT_WEB_PORT})'
     )
     parser.add_argument(
@@ -79,6 +83,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         '--no-icon-downloads', action='store_true', help='show only cached icons in the dashboard'
     )
     args = parser.parse_args(argv)
+    if args.demo and args.mode != 'web':
+        parser.error('--demo is only available in web mode')
     if args.no_icon_downloads and args.mode == 'update-icons':
         parser.error('--no-icon-downloads conflicts with --update-icons')
     if args.port is not None and args.mode != 'web':
@@ -95,18 +101,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         once = args.mode == 'once' or (
             args.mode == 'terminal' and not (sys.stdout.isatty() and sys.stdin.isatty())
         )
-        with closing(Phone(persistent=not once)) as phone:
+        source = nullcontext(DemoPhone()) if args.demo else closing(Phone(persistent=not once))
+        with source as phone:
             monitor = Monitor(phone, args.filter, args.dns, args.interval)
             if once:
                 data = monitor.snapshot(wait=True)
                 print(heading(data), *text_lines(data, args.recent, float('inf')), sep='\n')
             elif args.mode == 'web':
+                if args.demo:
+                    print('Demo mode • Simulated connections and traffic. No phone required.')
                 serve(
                     monitor,
                     args.port or DEFAULT_WEB_PORT,
                     args.recent,
                     args.interval,
-                    auto_icons=not args.no_icon_downloads,
+                    auto_icons=not (args.demo or args.no_icon_downloads),
                 )
             else:
                 terminal(monitor, args.recent, args.interval)

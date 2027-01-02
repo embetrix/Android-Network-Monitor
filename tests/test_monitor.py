@@ -5,9 +5,37 @@ import unittest
 from unittest.mock import Mock, patch
 
 from android_network_monitor import adb, destinations, monitor, terminal
+from android_network_monitor.demo import DemoPhone
 
 
 class MonitorTests(unittest.TestCase):
+    def test_demo_socket_churn_and_interface_rates(self):
+        view = monitor.Monitor(DemoPhone())
+        with patch.object(monitor.time, 'monotonic', return_value=0) as clock:
+            first = view.snapshot()
+            clock.return_value = 1
+            second = view.snapshot()
+            clock.return_value = 5
+            later = view.snapshot()
+            clock.return_value = 65
+            expired = view.snapshot()
+
+        rows = first['rows']
+        self.assertEqual(len(rows), 20)
+        self.assertEqual(len({r['app'] for r in rows}), 13)
+        self.assertEqual(len({r['local_port'] for r in rows}), len(rows))
+        self.assertEqual({r['protocol'] for r in rows}, {'TCP', 'UDP'})
+        self.assertEqual({':' in r['ip'] for r in rows}, {True, False})
+        self.assertGreater(len({r['country_code'] for r in rows}), 1)
+        traffic = second['traffic']
+        for field in ('down', 'up', 'received', 'sent'):
+            self.assertGreater(traffic['wifi'][field], 0)
+            self.assertGreater(traffic['mobile'][field], 0)
+            self.assertEqual(traffic['all'][field], traffic['wifi'][field] + traffic['mobile'][field])
+        closed = {r['local_port'] for r in later['rows'] if not r['active']}
+        self.assertTrue(closed)
+        self.assertTrue(closed.isdisjoint(r['local_port'] for r in expired['rows']))
+
     def test_flag_and_country_name(self):
         self.assertEqual(destinations.country_label('DE'), '🇩🇪 Germany')
         self.assertEqual(destinations.country_label('Local / special'), 'Local / special')

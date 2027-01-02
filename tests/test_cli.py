@@ -55,6 +55,35 @@ class CliTests(unittest.TestCase):
             cli.main(['--interval', '1', '--no-icon-downloads'])
             serve.assert_called_once_with(view.return_value, 8765, False, 1, auto_icons=False)
 
+    def test_demo_serves_filtered_dashboard_without_phone_or_network(self):
+        with (
+            patch.object(cli, 'Phone') as phone,
+            patch('android_network_monitor.monitor.Resolver') as resolver,
+            patch.object(cli, 'serve') as serve,
+            patch('sys.stdout', new_callable=io.StringIO) as output,
+        ):
+            result = cli.main(['--demo', '-p', '9000', '--recent', '--interval', '1', '--filter', 'udp'])
+            self.assertEqual(result, 0)
+            self.assertIn('Demo mode', output.getvalue())
+            view = serve.call_args.args[0]
+            serve.assert_called_once_with(view, 9000, True, 1, auto_icons=False)
+            data = view.snapshot()
+            self.assertTrue(data['demo'])
+            self.assertFalse(data['dns'])
+            self.assertEqual({r['protocol'] for r in data['rows']}, {'UDP'})
+            phone.assert_not_called()
+            resolver.assert_not_called()
+
+    def test_demo_rejects_non_dashboard_modes(self):
+        for mode in ('--once', '--terminal', '--update-icons', '--update-apps'):
+            with (
+                self.subTest(mode=mode),
+                patch('sys.stderr', new_callable=io.StringIO),
+                self.assertRaises(SystemExit) as error,
+            ):
+                cli.main(['--demo', mode])
+            self.assertEqual(error.exception.code, 2)
+
     def test_invalid_interval_fails_before_usb_access(self):
         for value in ('0', '-1', 'nan', 'inf', '0.0001'):
             with (

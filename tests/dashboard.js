@@ -77,6 +77,7 @@ window.addEventListener('load', async () => {
   check(logo.naturalWidth && document.querySelector('link[rel="icon"]')?.href === logo.src,
         'Tab icon matches the dashboard logo');
   check(byId('status').textContent === 'Live', 'Monitor should stay live');
+  check(!document.querySelector('.usb').hidden, 'Phone dashboard identifies USB');
   check(document.querySelector('.locations h2').textContent.trim().startsWith('Countries'),
         'Countries heading');
   check(byId('scope').textContent === 'Active connections', 'Active connection heading');
@@ -184,6 +185,7 @@ window.addEventListener('load', async () => {
   recordTraffic(null);
   check(!samples.length && byId('sent').textContent === 'NA', 'Disconnect clears traffic');
   check(requests === 1, 'Expected one initial snapshot');
+  Object.assign(snapshot, {demo: true, model: 'Demo mode', dns: false});
   for (const expected of [250, 500]) {
     check(pendingTimers.size === 1, 'Expected one pending refresh');
     const [id, {callback, due}] = pendingTimers.entries().next().value;
@@ -193,6 +195,11 @@ window.addEventListener('load', async () => {
     await callback();
   }
   check(requests === 3 && pendingTimers.size === 1, 'Expected two refreshes and a queued third');
+  check(byId('model').textContent === 'Demo mode' && document.querySelector('.usb').hidden &&
+        byId('dns').textContent.includes('Simulated'), 'Demo identifies simulated data without USB');
+  byId('reset').click();
+  input('query', 'chat');
+  check(rows.querySelector('.app-icon.initial')?.textContent === 'C', 'Demo shows an initial for uncached Chat');
   byId('pause').click();
   check(!pendingTimers.size && byId('status').textContent === 'Paused', 'Pause must cancel the next refresh');
   document.title = 'Tests passed';

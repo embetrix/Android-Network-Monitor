@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Union
 
 from .adb import READ_ERRORS, Phone
 from .app_catalogs import load_names
+from .demo import DemoPhone
 from .destinations import Resolver, classify, country_label, network_info
 from .sockets import SocketKey
 from .traffic import Traffic
@@ -62,14 +63,21 @@ class Monitor:
     """Retain recent sockets while measuring phone-wide traffic independently."""
 
     def __init__(
-        self, phone: Phone, query: str = '', dns: bool = True, interval: float = DEFAULT_INTERVAL
+        self,
+        phone: Union[Phone, DemoPhone],
+        query: str = '',
+        dns: bool = True,
+        interval: float = DEFAULT_INTERVAL,
     ) -> None:
         self.phone = phone
+        self.demo = isinstance(phone, DemoPhone)
         self.names = load_names()
+        if self.demo:
+            self.names.update(DemoPhone.names)
         self.query = query.strip().casefold()
         self.history: dict[SocketKey, Observation] = {}
         self.traffic = Traffic(interval)
-        self.resolver = Resolver() if dns else None
+        self.resolver = Resolver() if dns and not self.demo else None
 
     def snapshot(self, wait: bool = False) -> Snapshot:
         """Sample the phone once and return a filtered, JSON-ready view."""
@@ -127,5 +135,10 @@ class Monitor:
                 rows.append(row)
         rows.sort(key=lambda r: (not r['active'], r['app'], r['package'], r['ip'], r['port']))
         return dict(
-            model=self.phone.model, time=stamp, rows=rows, dns=self.resolver is not None, traffic=traffic
+            model=self.phone.model,
+            demo=self.demo,
+            time=stamp,
+            rows=rows,
+            dns=self.resolver is not None,
+            traffic=traffic,
         )
