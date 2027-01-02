@@ -7,7 +7,7 @@
 
 Monitor Android connections over USB. No root or phone app required.
 
-<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Dashboard showing 20 simulated active connections across 13 apps, a destination map and traffic rates"></a>
+<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Demo dashboard showing 20 active connections across 13 apps, a map of five countries and traffic rates"></a>
 
 ## Features
 
@@ -16,14 +16,9 @@ Monitor Android connections over USB. No root or phone app required.
 - Remote IPs, ports, hostnames, network operators and ASNs
 - Interactive map of estimated destination countries
 - Upload and download rates for Wi-Fi and mobile data
+- **Demo mode** (`--demo`) lets you try the dashboard without a phone.
 
 ## Getting started
-
-### Prepare your phone
-
-1. Tap **Build number** seven times to enable [Developer options](https://developer.android.com/studio/debug/dev-options).
-2. Open **Developer options** and enable **USB debugging**.
-3. Connect one unlocked phone via USB. Tap **Allow** to [authorize your host](https://developer.android.com/tools/adb#Enabling).
 
 ### Install on your host
 
@@ -34,7 +29,20 @@ Use Python 3.9 or later. Run these commands from the project directory.
 python3 -m pip install -e .
 ```
 
-### Run
+### Try the demo
+
+```sh
+android-network-monitor --demo
+```
+
+Open the URL printed in your terminal. Filter simulated connections by country or switch between Wi-Fi and mobile traffic. The demo works offline. It skips ADB, DNS lookups and icon downloads.
+
+### Monitor your phone
+
+1. Tap **Build number** seven times to enable [Developer options](https://developer.android.com/studio/debug/dev-options).
+2. Open **Developer options** and enable **USB debugging**.
+3. Connect one unlocked phone via USB. Tap **Allow** to [authorize your host](https://developer.android.com/tools/adb#Enabling).
+4. If the demo is running, stop it with **Ctrl+C**.
 
 ```sh
 android-network-monitor
@@ -57,6 +65,7 @@ Open the URL printed in your terminal.
 | Option | Description |
 | --- | --- |
 | `--web` | Start the dashboard (default). |
+| `--demo` | Try the dashboard with simulated data and no phone. |
 | `-p PORT`, `--port PORT` | Set the local port (default `8765`). |
 | `--terminal` | Use the interactive terminal. |
 | `--once` | Print one socket snapshot. |
