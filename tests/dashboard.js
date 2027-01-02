@@ -114,6 +114,23 @@ window.addEventListener('load', async () => {
         'UDP marker matches the active connections legend');
   check(new Set([tcp, udp, down, up]).size === 4, 'Distinct protocol and traffic colors');
   if (!mobile) {
+    const tip = byId('map-tip');
+    const originalCenter = atlas.centers.CA;
+    atlas.centers.CA = [354, 5]; // Exercise the top-right edge of the canvas.
+    for (const country of ['Germany', 'Canada']) {
+      highlight(country);
+      const marker = markers.find(point => point.country === country);
+      const label = tip.getBoundingClientRect(), map = world.getBoundingClientRect();
+      const x = map.left + marker.x, y = map.top + marker.y;
+      check(label.left >= map.left && label.right <= map.right &&
+            label.top >= map.top && label.bottom <= map.bottom, 'Tooltip stays inside map');
+      check(label.left <= x && x <= label.right &&
+            Math.abs(Math.max(label.top - y, y - label.bottom) - 14) < 1,
+            'Tooltip follows the highlighted country');
+    }
+    atlas.centers.CA = originalCenter;
+    highlight('');
+    check(tip.hidden, 'Tooltip hides after leaving a country');
     const bars = segments(byId('places').firstElementChild.querySelector('canvas'));
     check(bars.length === 3 && bars[0] === bars[1] && bars[1] !== bars[2], 'Top destination has two of three sockets');
     check(![tcp, udp, down, up].includes(bars[0]), 'Distinct destination color');

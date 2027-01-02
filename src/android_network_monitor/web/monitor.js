@@ -225,21 +225,25 @@ function paintMap() {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  updateTip(w, h);
 }
 
 function highlight(country) {
   if (hover === country) return;
   hover = country;
-  updateTip();
   drawMap();
 }
 
-function updateTip() {
-  const country = hover;
-  const group = places.get(country);
+function updateTip(w, h) {
+  const marker = markers.find(point => point.country === hover);
   const tip = byId('map-tip');
-  tip.hidden = !atlas || !group;
-  if (group) tip.textContent = country + ' · ' + group.count;
+  tip.hidden = !marker;
+  if (!marker) return;
+  tip.textContent = hover + ' · ' + places.get(hover).count;
+  const width = tip.offsetWidth, height = tip.offsetHeight;
+  const above = marker.y - height - 14;
+  tip.style.left = Math.max(0, Math.min(marker.x - width/2, w - width - 2)) + 'px';
+  tip.style.top = (above >= 0 ? above : Math.min(marker.y + 14, h - height)) + 'px';
 }
 
 function markerAt(event) {
@@ -329,7 +333,6 @@ function overview(rows) {
     button.lastChild.textContent = group.count;
     meter(button.querySelector('canvas'), group.count, count, destination, '#404845');
   });
-  updateTip();
   drawMap();
 }
 new ResizeObserver(() => {
