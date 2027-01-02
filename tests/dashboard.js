@@ -92,6 +92,16 @@ window.addEventListener('load', async () => {
   check(byId('down').textContent === '50.00 KB/s' && byId('sent').textContent === '1.20 KB', 'Mobile traffic');
   check(byId('map-error').hidden !== mobile, 'Map fallback');
   check(byId('total').textContent === '3' && rows.children.length === 2, 'Socket count before grouping');
+  const unlocated = ['Local / special', 'Multicast', 'Unknown', 'Unavailable'].map((country, i) =>
+    ({...sample, uid: String(20000 + i), country, country_code: ''}));
+  overview(unlocated);
+  check(byId('total').textContent === '4' && byId('region-count').textContent === '0' &&
+        byId('places').textContent === 'No matching countries' && !markers.length,
+        'Unlocated sockets count as connections only');
+  overview([...filteredRows(), ...unlocated]);
+  check(byId('total').textContent === '7' && byId('region-count').textContent === '2' &&
+        byId('places').children.length === 2, 'Country list excludes non-country groups');
+  render();
   const bar = byId('meter');
   const tcp = getComputedStyle(document.querySelector('.split .tcp'), '::before').backgroundColor;
   const udp = getComputedStyle(document.querySelector('.split .udp'), '::before').backgroundColor;

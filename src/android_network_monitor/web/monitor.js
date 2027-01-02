@@ -302,6 +302,7 @@ function overview(rows) {
 
   const groups = new Map();
   for (const row of rows) {
+    if (!row.country_code) continue;
     const key = row.country;
     if (!groups.has(key)) groups.set(key, {count:0, code:row.country_code});
     groups.get(key).count++;
@@ -315,7 +316,7 @@ function overview(rows) {
     }
   }
   if (!groups.has(hover)) hover = '';
-  if (!count) list.textContent = 'No matching countries';
+  if (!groups.size) list.textContent = 'No matching countries';
   else if (!list.children.length) list.textContent = '';
   const ranked = [...groups].sort((a,b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
   const destination = color('destination');
