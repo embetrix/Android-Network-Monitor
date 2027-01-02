@@ -7,7 +7,7 @@
 
 Monitor Android connections over USB. No root or phone app required.
 
-<a href="img/dashboard.png"><img src="img/dashboard.png" width="85%" alt="Demo dashboard showing 20 active connections across 13 apps, a map of five countries and traffic rates"></a>
+<a href="img/dashboard.png"><img src="img/dashboard.png" width="100%" alt="Demo dashboard showing 20 active connections in eight countries, traffic rates and seven app rows with Fatbit’s three sockets expanded"></a>
 
 ## Features
 
@@ -48,7 +48,7 @@ When you open a new terminal, return to the project directory and run just the a
 android-network-monitor --demo
 ```
 
-Open the URL printed in your terminal. Filter simulated connections by country or switch between Wi-Fi and mobile traffic. The demo works offline. It skips ADB, DNS lookups and icon downloads.
+Open the URL printed in your terminal. Explore Fatbit’s three sockets, filter by country or switch between Wi-Fi and mobile traffic. The demo uses simulated connections and sample hostnames. It works offline without ADB, DNS lookups or icon downloads.
 
 ### Monitor your phone
 
