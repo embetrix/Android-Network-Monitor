@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Ayoub Zaki <ayoub.zaki@embetrix.com>
 # SPDX-License-Identifier: MIT
 
-"""Serve the local dashboard and share USB samples across browser tabs."""
+"""Serve the local dashboard and share samples across browser tabs."""
 
 from __future__ import annotations
 
@@ -79,7 +79,12 @@ def serve(
                                     row['icon'] = url
                         except READ_ERRORS:
                             expires = time.monotonic() + 1
-                            data = {'error': 'USB unavailable. Check the cable and ADB authorization.'}
+                            message = (
+                                'Demo data unavailable.'
+                                if monitor.demo
+                                else 'USB unavailable. Check the cable and ADB authorization.'
+                            )
+                            data = {'error': message}
                         cached = json.dumps(data).encode()
                     mime, body = 'application/json', cached
             elif self.path in assets:

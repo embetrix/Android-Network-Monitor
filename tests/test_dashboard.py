@@ -13,10 +13,11 @@ from contextlib import closing, redirect_stdout
 from http.client import HTTPConnection
 from importlib.resources import files
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from android_network_monitor import cli, server
-from android_network_monitor.demo import FATBIT
+from android_network_monitor.demo import FATBIT, DemoPhone
+from android_network_monitor.monitor import Monitor
 
 CHROME = os.environ.get('CHROME_BIN')
 TESTS = Path(__file__).resolve().parent
@@ -52,6 +53,21 @@ class DashboardServerTests(unittest.TestCase):
             redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(cli.main(['--demo']), 0)
+
+    def test_snapshot_error_matches_data_source(self):
+        for phone, expected in [(DemoPhone(), 'Demo'), (Mock(), 'USB')]:
+
+            def check_error(http):
+                result = json.loads(self.request(http, '/snapshot'))
+                self.assertIn(expected, result['error'])
+
+            with (
+                self.subTest(source=expected),
+                patch.object(phone, 'poll', side_effect=OSError),
+                patch.object(server.ThreadingHTTPServer, 'serve_forever', check_error),
+                redirect_stdout(io.StringIO()),
+            ):
+                server.serve(Monitor(phone, dns=False), 0, False, auto_icons=False)
 
 
 @unittest.skipUnless(CHROME, 'set CHROME_BIN to run the browser tests')
