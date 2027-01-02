@@ -28,7 +28,7 @@ namespaces = false
 
 [tool.setuptools.package-data]
 android_network_monitor = [
-    "web/*.html", "web/*.css", "web/*.js", "web/*.svg", "web/world.json",
+    "web/*.html", "web/*.css", "web/*.js", "web/*.svg", "web/fatbit.png", "web/world.json",
     "data/app_names.json", "data/icon_sources.json", "data/countries.json",
     "data/dbip-country-lite.csv.gz", "data/dbip-asn-lite.mmdb",
     "data/NOTICE.md", "data/LGPL-2.1.txt",

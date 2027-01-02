@@ -15,6 +15,7 @@ from importlib.resources import files
 
 from .adb import READ_ERRORS
 from .app_catalogs import DashboardIcons
+from .demo import FATBIT
 from .monitor import DEFAULT_INTERVAL, Monitor
 
 DEFAULT_WEB_PORT = 8765
@@ -34,6 +35,11 @@ def serve(
         ('icon.svg', 'image/svg+xml'),
     ]:
         assets['/' if filename == 'index.html' else '/' + filename] = (mime, (web / filename).read_bytes())
+    if monitor.demo:
+        try:
+            assets[f'/icons/{FATBIT}.png'] = ('image/png', (web / 'fatbit.png').read_bytes())
+        except OSError as exc:
+            print(f'Fatbit icon unavailable: {exc}', file=sys.stderr)
     try:
         assets['/world.json'] = ('application/json', (web / 'world.json').read_bytes())
     except OSError as exc:

@@ -3,16 +3,55 @@
 
 """Set CHROME_BIN to a Chrome or Chromium executable for offline dashboard tests."""
 
+import io
+import json
 import os
 import subprocess
 import tempfile
 import unittest
+from contextlib import closing, redirect_stdout
+from http.client import HTTPConnection
 from importlib.resources import files
 from pathlib import Path
+from unittest.mock import patch
+
+from android_network_monitor import cli, server
+from android_network_monitor.demo import FATBIT
 
 CHROME = os.environ.get('CHROME_BIN')
 TESTS = Path(__file__).resolve().parent
 WEB = files('android_network_monitor') / 'web'
+
+
+class DashboardServerTests(unittest.TestCase):
+    def request(self, http, path):
+        # Queue a loopback request, then let the real handler serve it.
+        with closing(HTTPConnection(*http.server_address, timeout=10)) as client:
+            client.request('GET', path, headers={'X-Monitor': '1'})
+            http.handle_request()
+            with client.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                return response.read()
+
+    def test_installed_demo_serves_bundled_icon_without_cache(self):
+        def check_dashboard(http):
+            self.assertIn(b'Android Network Monitor', self.request(http, '/'))
+            snapshot = json.loads(self.request(http, '/snapshot'))
+            self.assertTrue(snapshot['demo'])
+            first = snapshot['rows'][0]
+            self.assertEqual(first['package'], FATBIT)
+            self.assertEqual(first.get('icon'), f'/icons/{FATBIT}.png')
+            icon = self.request(http, first['icon'])
+            self.assertTrue(icon.startswith(b'\x89PNG\r\n\x1a\n'))
+            self.assertEqual(icon, (WEB / 'fatbit.png').read_bytes())
+
+        with (
+            patch.object(cli, 'DEFAULT_WEB_PORT', 0),
+            patch('android_network_monitor.app_catalogs.local_icons', return_value=[]),
+            patch.object(server.ThreadingHTTPServer, 'serve_forever', check_dashboard),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(cli.main(['--demo']), 0)
 
 
 @unittest.skipUnless(CHROME, 'set CHROME_BIN to run the browser tests')
