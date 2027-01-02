@@ -22,11 +22,15 @@ class MonitorTests(unittest.TestCase):
 
         rows = first['rows']
         self.assertEqual(len(rows), 20)
+        for sample in (first, later, expired):
+            self.assertEqual([r['app'] for r in sample['rows'][:3]], ['Fatbit'] * 3)
+            self.assertTrue(all(r['active'] for r in sample['rows'][:3]))
         self.assertEqual(len({r['app'] for r in rows}), 13)
         self.assertEqual(len({r['local_port'] for r in rows}), len(rows))
         self.assertEqual({r['protocol'] for r in rows}, {'TCP', 'UDP'})
         self.assertEqual({':' in r['ip'] for r in rows}, {True, False})
-        self.assertGreater(len({r['country_code'] for r in rows}), 1)
+        self.assertGreaterEqual(len({r['country_code'] for r in rows}), 7)
+        self.assertEqual(sum(r['country_code'] == 'CA' for r in rows), 1)
         traffic = second['traffic']
         for field in ('down', 'up', 'received', 'sent'):
             self.assertGreater(traffic['wifi'][field], 0)
@@ -35,6 +39,14 @@ class MonitorTests(unittest.TestCase):
         closed = {r['local_port'] for r in later['rows'] if not r['active']}
         self.assertTrue(closed)
         self.assertTrue(closed.isdisjoint(r['local_port'] for r in expired['rows']))
+
+    def test_demo_hostnames_are_searchable_offline(self):
+        with patch.object(monitor, 'Resolver') as resolver:
+            data = monitor.Monitor(DemoPhone(), 'sync.fatbit.example').snapshot()
+            self.assertEqual([r['app'] for r in data['rows']], ['Fatbit'] * 3)
+            hidden = monitor.Monitor(DemoPhone(), 'sync.fatbit.example', dns=False).snapshot()
+            self.assertEqual(hidden['rows'], [])
+            resolver.assert_not_called()
 
     def test_flag_and_country_name(self):
         self.assertEqual(destinations.country_label('DE'), '🇩🇪 Germany')

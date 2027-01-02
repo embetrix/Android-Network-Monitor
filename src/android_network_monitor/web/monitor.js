@@ -418,6 +418,7 @@ function updateSockets(tr, r, sockets) {
   if (multiple) {
     if (!details) {
       details = element('details', '', 'sockets');
+      details.open = data.demo && r.active && r.uid === data.rows[0].uid;
       details.append(element('summary', ''), element('small', ''));
       tr.cells[3].append(details);
     }
@@ -455,7 +456,7 @@ function render() {
       tr.querySelector('.app').prepend(icon);
     }
     tr.className = r.active ? '' : 'old';
-    tr.querySelector('.hostname').textContent = data.dns && r.hostname !== 'NA' ? r.hostname : '';
+    tr.querySelector('.hostname').textContent = (data.dns || data.demo) && r.hostname !== 'NA' ? r.hostname : '';
     const state = tr.querySelector('.state');
     state.textContent = r.state;
     state.classList.toggle('open', ['Established','Connected'].includes(r.state));

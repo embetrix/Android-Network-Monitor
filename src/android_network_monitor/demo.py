@@ -10,28 +10,32 @@ from math import sin
 
 from .adb import Sample
 
-# Package, remote IP, protocol, port and parallel sockets. Addresses are only
-# inputs to the bundled country and ASN databases. No connections are opened.
+FATBIT = 'kp.chollima.lastbeat'
+
+# The first app showcases grouping. Hostnames are illustrative, and IPs are
+# only looked up in the bundled country and ASN databases.
+# Package, remote IP, hostname, protocol, port and parallel sockets.
 CONNECTIONS = (
-    ('com.discord', '162.159.135.232', 'TCP', 443, 1),
-    ('kp.chollima.lastbeat', '175.45.177.42', 'TCP', 443, 3),
-    ('com.google.android.gm', '2a00:1450:4001:c21::bc', 'TCP', 443, 1),
-    ('com.android.chrome', '2606:4700:4700::1111', 'TCP', 443, 2),
-    ('com.google.android.apps.maps', '142.250.185.14', 'UDP', 443, 1),
-    ('com.google.android.gms', '2a00:1450:4001:c1f::bc', 'TCP', 5228, 1),
-    ('com.instagram.android', '157.240.1.35', 'TCP', 443, 2),
-    ('com.facebook.orca', '157.240.1.13', 'UDP', 443, 1),
-    ('com.reddit.frontpage', '151.101.1.140', 'TCP', 443, 3),
-    ('org.thoughtcrime.securesms', '13.248.212.111', 'TCP', 443, 1),
-    ('com.spotify.music', '35.186.224.25', 'UDP', 443, 1),
-    ('com.whatsapp', '157.240.1.60', 'TCP', 5222, 1),
-    ('com.google.android.youtube', '2a00:1450:4001:81c::200e', 'UDP', 443, 2),
+    (FATBIT, '175.45.177.42', 'sync.fatbit.example', 'TCP', 443, 3),
+    ('com.discord', '162.159.135.232', 'gateway.discord.gg', 'TCP', 443, 1),
+    ('com.google.android.gm', '2a00:1450:4001:c21::bc', 'mail.google.com', 'TCP', 443, 1),
+    ('com.android.chrome', '2404:6800:4003:c02::8b', 'www.google.com', 'TCP', 443, 2),
+    ('com.google.android.apps.maps', '142.250.185.14', 'maps.googleapis.com', 'UDP', 443, 1),
+    ('com.google.android.gms', '2a00:1450:4001:c1f::bc', 'mtalk.google.com', 'TCP', 5228, 1),
+    ('com.instagram.android', '157.240.1.35', 'i.instagram.com', 'TCP', 443, 2),
+    ('com.facebook.orca', '157.240.1.13', 'edge-mqtt.facebook.com', 'UDP', 443, 1),
+    ('com.reddit.frontpage', '52.64.10.12', 'oauth.reddit.com', 'TCP', 443, 3),
+    ('org.thoughtcrime.securesms', '18.228.14.20', 'chat.signal.org', 'TCP', 443, 1),
+    ('com.spotify.music', '35.186.224.25', 'api.spotify.com', 'UDP', 443, 1),
+    ('com.whatsapp', '157.240.1.60', 'chat.whatsapp.net', 'TCP', 5222, 1),
+    ('com.google.android.youtube', '2a00:1450:4001:81c::200e', 'www.youtube.com', 'UDP', 443, 2),
 )
 
 
 class DemoPhone:
     model = 'Demo mode'
-    names = {'kp.chollima.lastbeat': 'Fatbit'}
+    hostnames = {ip: host for _, ip, host, *_ in CONNECTIONS}
+    names = {FATBIT: 'Fatbit'}
 
     def __init__(self) -> None:
         self.start = None
@@ -45,17 +49,17 @@ class DemoPhone:
         t, elapsed = now - self.start, now - self.last
         self.last = now
         apps, sockets = {}, {}
-        for index, (package, ip, protocol, port, count) in enumerate(CONNECTIONS):
+        for index, (package, ip, _, protocol, port, count) in enumerate(CONNECTIONS):
             uid = str(10100 + index)
             apps[uid] = (package,)
             # Keep one connection per app and let parallel sockets go idle between bursts.
             for slot in range(count):
-                if slot:
+                if package != FATBIT and slot:
                     cycle, age = divmod(int(t) + index + slot, 20)
                     if age >= 17:
                         continue
                 else:
-                    cycle = int(t) // (31 + index * 7)
+                    cycle = int(t) // (31 + index * 7 + slot * 11)
                 local = 40000 + index * 1000 + slot * 100 + cycle % 100
                 key = (uid, protocol, ip, port, f'0100000A:{local:04X}', str(local))
                 sockets[key] = 'Connected' if protocol == 'UDP' else 'Established'

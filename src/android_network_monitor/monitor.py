@@ -71,6 +71,7 @@ class Monitor:
     ) -> None:
         self.phone = phone
         self.demo = isinstance(phone, DemoPhone)
+        self.demo_hosts = DemoPhone.hostnames if self.demo and dns else {}
         self.names = load_names()
         if self.demo:
             self.names.update(DemoPhone.names)
@@ -100,7 +101,7 @@ class Monitor:
             else:
                 obs = self.history[key]
                 obs.last, obs.seen, obs.packages = now, stamp, packages
-        hosts = {}
+        hosts = self.demo_hosts
         if self.resolver:
             hosts = self.resolver.lookup({key[2] for key in self.history}, wait)
         rows = []
@@ -121,7 +122,7 @@ class Monitor:
                 network=network,
                 country=country_label(code),
                 country_code=code if len(code) == 2 else '',
-                hostname=hosts.get(ip, 'DNS off'),
+                hostname=hosts.get(ip, 'NA' if self.demo else 'DNS off'),
                 port=str(port),
                 local_port=str(int(local_hex, 16)) if local_hex else 'NA',
                 state=sockets.get(key, 'Last seen'),
@@ -133,7 +134,9 @@ class Monitor:
             )
             if not self.query or any(self.query in row[field].casefold() for field in SEARCH_FIELDS):
                 rows.append(row)
-        rows.sort(key=lambda r: (not r['active'], r['app'], r['package'], r['ip'], r['port']))
+        # Demo UIDs follow the curated app order, including after reconnects.
+        order = 'uid' if self.demo else 'app'
+        rows.sort(key=lambda r: (not r['active'], r[order], r['package'], r['ip'], r['port']))
         return dict(
             model=self.phone.model,
             demo=self.demo,

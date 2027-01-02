@@ -200,6 +200,13 @@ window.addEventListener('load', async () => {
   byId('reset').click();
   input('query', 'chat');
   check(rows.querySelector('.app-icon.initial')?.textContent === 'C', 'Demo shows an initial for uncached Chat');
+  input('query', 'browser');
+  check(rows.querySelector('.hostname').textContent === 'server.example', 'Demo shows sample hostnames');
+  const demoGroup = rows.querySelector('.sockets');
+  check(demoGroup.open, 'First demo group starts expanded');
+  demoGroup.open = false;
+  render();
+  check(!rows.querySelector('.sockets').open, 'Refresh respects manually collapsed demo sockets');
   byId('pause').click();
   check(!pendingTimers.size && byId('status').textContent === 'Paused', 'Pause must cancel the next refresh');
   document.title = 'Tests passed';
