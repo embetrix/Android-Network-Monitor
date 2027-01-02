@@ -77,6 +77,8 @@ window.addEventListener('load', async () => {
   check(logo.naturalWidth && document.querySelector('link[rel="icon"]')?.href === logo.src,
         'Tab icon matches the dashboard logo');
   check(byId('status').textContent === 'Live', 'Monitor should stay live');
+  check(document.querySelector('.locations h2').textContent.trim().startsWith('Countries'),
+        'Countries heading');
   check(byId('scope').textContent === 'Active connections', 'Active connection heading');
   check(byId('down').textContent === '1.25 MB/s' && byId('up').textContent === '3.00 KB/s' &&
         byId('received').textContent === '625.00 KB' && byId('traffic-note').hidden, 'Combined traffic');
@@ -155,6 +157,7 @@ window.addEventListener('load', async () => {
   if (!mobile) check(markers.length === 1 && markers[0].country === 'Canada', 'Filtered map');
   input('query', 'true');
   check(!rows.children.length && byId('total').textContent === '0', 'Exclude internal flags');
+  check(byId('places').textContent === 'No matching countries', 'Empty country list');
   check(!segments(bar).length, 'No socket segments when filtered to zero');
   check(byId('up').textContent === '2.40 KB/s' && samples.length === 1, 'Socket filters leave traffic intact');
   input('query', '');

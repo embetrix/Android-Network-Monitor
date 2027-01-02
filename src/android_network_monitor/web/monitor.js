@@ -315,7 +315,7 @@ function overview(rows) {
     }
   }
   if (!groups.has(hover)) hover = '';
-  if (!count) list.textContent = 'No matching destinations';
+  if (!count) list.textContent = 'No matching countries';
   else if (!list.children.length) list.textContent = '';
   const ranked = [...groups].sort((a,b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
   const destination = color('destination');
