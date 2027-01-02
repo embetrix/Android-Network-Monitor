@@ -22,12 +22,25 @@ Monitor Android connections over USB. No root or phone app required.
 
 ### Install on your host
 
-Use Python 3.9 or later. Run these commands from the project directory.
+Use Python 3.9 or later. Run these commands from the project directory. The first command creates `~/.venv` in your home directory. Skip it if you already have that environment.
+
+**Linux and macOS**
 
 ```sh
+python3 -m venv ~/.venv
 . ~/.venv/bin/activate
 python3 -m pip install -e .
 ```
+
+**Windows PowerShell**
+
+```powershell
+py -3 -m venv "$HOME\.venv"
+& "$HOME\.venv\Scripts\Activate.ps1"
+python -m pip install -e .
+```
+
+When you open a new terminal, return to the project directory and run just the activation command (the second line for your system).
 
 ### Try the demo
 
